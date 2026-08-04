@@ -44,12 +44,16 @@ func _initialize() -> void:
 	_test_all_relics_returns_independent_copies()
 	_test_reload_smoke()
 	_test_validate_real_data_passes()
+	_test_validate_starter_count_rejects_bad_values()
 
 	var battle_tests = load("res://tests/battle_state_tests.gd").new()
 	battle_tests.run(Callable(self, "_check"))
 
 	var run_tests = load("res://tests/run_state_tests.gd").new()
 	run_tests.run(Callable(self, "_check"))
+
+	var content_fill_tests = load("res://tests/content_fill_tests.gd").new()
+	content_fill_tests.run(Callable(self, "_check"))
 
 	if _failures.is_empty():
 		print("ALL TESTS PASSED")
@@ -295,3 +299,27 @@ func _test_validate_real_data_passes() -> void:
 		for e in errors:
 			print("  validate() error: %s" % e)
 	_check(errors.is_empty(), "_card_db.validate() returns no errors against real data files")
+
+
+## MAJOR mutation target (brief acceptance criterion 3-ii): deleting
+## _validate_card_starter_count()'s int/>=0 checks must turn this test red.
+## Calls the private validation helper directly with fixture data (the same
+## legitimate white-box pattern battle_state_tests.gd uses for
+## _scan_card_statuses) rather than mutating the real cards.json, since
+## CardDB.validate() only ever inspects data already loaded from disk.
+func _test_validate_starter_count_rejects_bad_values() -> void:
+	var negative_errors: Array = []
+	_card_db._validate_card_starter_count(negative_errors, "card 'fixture'", {"starter_count": -1})
+	_check(not negative_errors.is_empty(), "CardDB starter_count validation flags a negative starter_count (-1)")
+
+	var string_errors: Array = []
+	_card_db._validate_card_starter_count(string_errors, "card 'fixture'", {"starter_count": "two"})
+	_check(not string_errors.is_empty(), "CardDB starter_count validation flags a non-integer (string) starter_count")
+
+	var valid_errors: Array = []
+	_card_db._validate_card_starter_count(valid_errors, "card 'fixture'", {"starter_count": 2})
+	_check(valid_errors.is_empty(), "CardDB starter_count validation accepts a valid non-negative integer starter_count")
+
+	var absent_errors: Array = []
+	_card_db._validate_card_starter_count(absent_errors, "card 'fixture'", {})
+	_check(absent_errors.is_empty(), "CardDB starter_count validation is a no-op when starter_count is absent (defaults to 0)")
