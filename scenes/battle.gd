@@ -9,6 +9,7 @@ extends Control
 const BattleState := preload("res://src/battle/battle_state.gd")
 const RunState := preload("res://src/run/run_state.gd")
 const RewardScreen := preload("res://scenes/reward.gd")
+const SFX := preload("res://scenes/sfx.gd")
 
 const BACKGROUND_PATH := "res://assets/art/bg/battle.png"
 const ENEMY_ART_DIR := "res://assets/art/enemies/"
@@ -87,17 +88,35 @@ func _load_enemy_sprite(enemy_id: String) -> void:
 
 
 func _on_end_turn_pressed() -> void:
-	_battle.end_turn()
+	SFX.play("click")
+	var result: Dictionary = _battle.end_turn()
+	_play_end_turn_sfx(result)
 	_refresh()
 
 
 func _on_back_pressed() -> void:
+	SFX.play("click")
 	RunState.active = null
 	get_tree().change_scene_to_file("res://scenes/main_menu.tscn")
 
 
 func _on_card_pressed(hand_index: int) -> void:
-	_battle.play_card(hand_index)
+	SFX.play("click")
+	# san_cost is read directly off the card about to be played, not
+	# inferred from a before/after SAN diff — play_card()'s returned
+	# "events" only covers this card's *effects* array (see
+	# _execute_player_effect()); the implicit blasphemous san_cost
+	# deduction (SAN rule 1) happens before that loop and never becomes
+	# an event of its own, so it has no other seam to read from.
+	var card: Dictionary = _battle.hand()[hand_index] if hand_index >= 0 and hand_index < _battle.hand().size() else {}
+	var san_cost: int = int(card.get("san_cost", 0))
+
+	var result: Dictionary = _battle.play_card(hand_index)
+	if result.get("ok", false):
+		SFX.play("card_play")
+		if san_cost > 0:
+			SFX.play("san_loss")
+		_play_card_effect_sfx(result.get("events", []))
 	_refresh()
 
 
@@ -132,9 +151,11 @@ func _refresh() -> void:
 		# settle_battle() must run exactly once per decided battle — _refresh()
 		# is called from both play_card() and end_turn() handlers, and a
 		# lethal card play followed immediately by _refresh() must not race a
-		# second call before the scene transition takes effect.
+		# second call before the scene transition takes effect. The same
+		# _settled guard also makes victory/defeat.wav fire exactly once.
 		if not _settled:
 			_settled = true
+			SFX.play("victory" if _battle.outcome() == BattleState.OUTCOME_VICTORY else "defeat")
 			_handle_battle_over()
 
 
@@ -179,6 +200,44 @@ func _intent_text(intent: Dictionary) -> String:
 			return tr("ui.battle.intent_buff") % value
 		_:
 			return tr("ui.battle.intent_unknown")
+
+
+## Reads play_card()'s "events" array (one dict per effect the played card
+## executed — see BattleState._execute_player_effect()) for effects that
+## have a sound: an OP_SAN_DAMAGE effect (a card whose *effect*, not its
+## san_cost, costs SAN — e.g. a madness card's self-inflicted san_damage).
+func _play_card_effect_sfx(events: Array) -> void:
+	for event in events:
+		if not (event is Dictionary):
+			continue
+		var op := String((event as Dictionary).get("op", ""))
+		if op == BattleState.OP_SAN_DAMAGE and int((event as Dictionary).get("san_lost", 0)) > 0:
+			SFX.play("san_loss")
+
+
+## Reads end_turn()'s enemy_events (the resolved enemy intent, see
+## BattleState._execute_enemy_intent()) and new_turn (the following player
+## turn's setup, see BattleState._start_player_turn()) dictionaries for the
+## sounds their outcomes imply — never a before/after stat diff computed
+## here.
+func _play_end_turn_sfx(result: Dictionary) -> void:
+	for event in (result.get("enemy_events", []) as Array):
+		if not (event is Dictionary):
+			continue
+		var op := String((event as Dictionary).get("op", ""))
+		match op:
+			BattleState.OP_DAMAGE:
+				if int((event as Dictionary).get("hp_lost", 0)) > 0:
+					SFX.play("hit")
+				if int((event as Dictionary).get("block_absorbed", 0)) > 0:
+					SFX.play("block")
+			BattleState.OP_SAN_DAMAGE:
+				if int((event as Dictionary).get("san_lost", 0)) > 0:
+					SFX.play("san_loss")
+
+	var new_turn: Dictionary = result.get("new_turn", {})
+	if int(new_turn.get("drawn", 0)) > 0:
+		SFX.play("card_draw")
 
 
 func _rebuild_hand_buttons() -> void:

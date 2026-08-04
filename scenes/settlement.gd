@@ -5,6 +5,7 @@ extends Control
 ## through tr(key); no hardcoded literals.
 
 const RunState := preload("res://src/run/run_state.gd")
+const SFX := preload("res://scenes/sfx.gd")
 
 ## Reuses the main menu's background, per the brief — settlement bookends
 ## the run at the same visual "home base" the player started from.
@@ -31,5 +32,6 @@ func _load_background() -> void:
 
 
 func _on_back_pressed() -> void:
+	SFX.play("click")
 	RunState.active = null
 	get_tree().change_scene_to_file("res://scenes/main_menu.tscn")

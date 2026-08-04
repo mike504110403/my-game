@@ -8,6 +8,7 @@ extends Control
 ## the next encounter.
 
 const RunState := preload("res://src/run/run_state.gd")
+const SFX := preload("res://scenes/sfx.gd")
 
 const CARD_ART_DIR := "res://assets/art/cards/"
 
@@ -39,6 +40,7 @@ func _ready() -> void:
 		var relic: Dictionary = CardDB.get_relic(pending_relic_granted)
 		_relic_label.visible = true
 		_relic_label.text = tr("ui.reward.relic_granted") % tr(String(relic.get("name_key", "")))
+		SFX.play("relic_gain")
 	else:
 		_relic_label.visible = false
 
@@ -46,6 +48,7 @@ func _ready() -> void:
 
 
 func _on_skip_pressed() -> void:
+	SFX.play("click")
 	if _advancing:
 		return
 	_advancing = true
@@ -58,6 +61,7 @@ func _on_skip_pressed() -> void:
 
 
 func _on_reward_pressed(index: int) -> void:
+	SFX.play("click")
 	if _advancing:
 		return
 	_advancing = true

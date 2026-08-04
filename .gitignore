@@ -2,3 +2,5 @@
 .godot/
 # Generated image-pipeline output (smoke tests, previews) — final art is committed elsewhere.
 tools/imgen/out/
+# Export output (Wave 5a ship prep) — built locally/CI, never committed.
+build/
