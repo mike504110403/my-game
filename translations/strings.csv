@@ -16,6 +16,7 @@ ui.battle.end_turn,End Turn,結束回合
 ui.battle.victory,Victory!,勝利！
 ui.battle.defeat,Defeat...,敗北……
 ui.battle.card_button,%s (Cost %d),%s（費用 %d）
+ui.battle.setup_failed,Battle setup failed. Please return to the menu.,戰鬥初始化失敗，請返回主選單。
 card.strike.name,Strike,打擊
 card.strike.desc,Deal 6 damage.,造成 6 點傷害。
 card.heavy_blow.name,Heavy Blow,重擊

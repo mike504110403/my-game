@@ -55,6 +55,7 @@ const UI_TRANSLATION_KEYS: Array[String] = [
 	"ui.battle.victory",
 	"ui.battle.defeat",
 	"ui.battle.card_button",
+	"ui.battle.setup_failed",
 ]
 
 var _cards: Dictionary = {}

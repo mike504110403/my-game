@@ -71,7 +71,8 @@ func _refresh() -> void:
 		_hand_container.visible = false
 		_end_turn_button.visible = false
 		_outcome_label.visible = true
-		_outcome_label.text = "Battle setup failed: %s" % str(_setup_errors)
+		# Detailed diagnostics stay in push_error (see _ready); players only see a generic message.
+		_outcome_label.text = tr("ui.battle.setup_failed")
 		_back_button.visible = true
 		return
 

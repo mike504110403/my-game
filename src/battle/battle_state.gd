@@ -103,10 +103,13 @@ func setup(enemy_id: String, rng: RandomNumberGenerator) -> Array[String]:
 
 	var deck_ids: Array[String] = []
 	for card in db.all_cards():
+		# Scan ALL cards (madness included) — madness cards stay out of the
+		# starting deck but can still enter play later (SAN rule 2, Wave 3),
+		# so their statuses must pass the whitelist too.
+		_scan_card_statuses(card, errors)
 		if String(card.get("type", "")) == "madness":
 			continue
 		deck_ids.append(String(card.get("id", "")))
-		_scan_card_statuses(card, errors)
 
 	_scan_enemy_statuses(enemy, errors)
 
@@ -292,7 +295,8 @@ func _resolve_card_damage(value: int, target: String) -> Dictionary:
 	if target == TARGET_SELF:
 		# Self-inflicted damage goes through the same block-then-hp order as
 		# incoming enemy damage — a stacked block should absorb a self-damage
-		# card exactly like it absorbs an enemy hit.
+		# card exactly like it absorbs an enemy hit. By design it is NOT
+		# modified by vulnerable or strength (those only scale attacks).
 		var block_absorbed: int = min(_player_block, value)
 		_player_block -= block_absorbed
 		var hp_lost: int = value - block_absorbed
