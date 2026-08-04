@@ -1,11 +1,11 @@
-# WIP — Sanity Toll（更新：2026-08-05 Wave 4a+4b 素材完成）
+# WIP — Sanity Toll（更新：2026-08-05 Wave 4 完成，Wave 5 進行中）
 
 > 新 session 從這份文件接手。共識與決策見 `CLAUDE.md` + `docs/adr/`（引擎/骨架/美術管線/SAN/線性 run 五份）。
 
 ## 現況快照
 
-- **dev HEAD：`95057fb`**（Wave 4a 內容 + 4b 全量美術雙 merge，已推 remote 並 ls-remote 驗證），working tree 乾淨。測試我親驗全綠（ALL TESTS PASSED，379+ 條斷言）。
-- 進度：**5 波完成 3.5**——Wave 4 剩「美術接線」（圖進 UI）即完成。
+- **dev HEAD：`a9e0db2`**（Wave 4 全部 merge 含美術接線，已推 remote 驗證），working tree 乾淨，測試我親驗全綠。
+- 進度：**5 波完成 4**。Wave 5 進行中：ship-prep 工人跑著（音效接線/icon/export_presets/匯出驗證/截圖）；商店素材已備（scratchpad：keyart b 全套 capsule 7 件、9 支自製 SFX、store-page-copy.md 文案含 AI disclosure）；匯出模板已裝。等 Valve 審核信 → 建 App → 上傳。
 - 內容定案：32 卡（attack 11/skill 10/power 5/madness 6，褻瀆 6）、9 敵（8 一般帶內 + boss）、starter 牌組 10 張（strike×4/defend×4/heavy_blow/dodge）、100-seed 探針勝率 49%。既有卡重平衡完成（rite_of_blood 9傷、eldritch_pact 1費2SAN）；殘餘 5 對支配已裁定接受（註解在 content_fill_tests.gd 檔頭，含判定口徑）。
 - 美術：43 張全量（32 卡/9 敵/2 背景）在 `assets/art/`，兩份 manifest 可重生，風格鎖 `assets/art/style-anchor.png`。API 累計約 $2.1。
 - Godot 4.7.1（`/opt/homebrew/bin/godot`）。Gemini key 在 `~/.config/gemini/api-key`（600）。
