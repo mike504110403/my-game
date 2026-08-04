@@ -288,6 +288,8 @@ func _normalize_card_numbers(card: Dictionary) -> void:
 		card["cost"] = _normalize_int(card["cost"])
 	if card.has("san_cost"):
 		card["san_cost"] = _normalize_int(card["san_cost"])
+	if card.has("starter_count"):
+		card["starter_count"] = _normalize_int(card["starter_count"])
 	var effects: Variant = card.get("effects", null)
 	if effects is Array:
 		for effect in effects:
@@ -344,12 +346,30 @@ func _validate_cards(errors: Array) -> void:
 		if not _is_int_value(san_cost):
 			errors.append("%s: san_cost must be an integer value (got %s)" % [where, str(san_cost)])
 
+		_validate_card_starter_count(errors, where, card)
+
 		var effects: Variant = card.get("effects", null)
 		if not (effects is Array) or effects.is_empty():
 			errors.append("%s: effects must be a non-empty array" % where)
 		else:
 			for i in range(effects.size()):
 				_validate_card_effect(errors, where, i, effects[i])
+
+
+## Optional starter_count (Wave 4a): how many copies of this card go into a
+## fresh run's starting deck (RunState.setup_run()). Absent means 0 — most
+## cards are not starters. When present it must be an integer >= 0; a
+## fractional, negative, or non-numeric value is a data error same as any
+## other malformed schema field, not a silent fallback to 0.
+func _validate_card_starter_count(errors: Array, where: String, card: Dictionary) -> void:
+	if not card.has("starter_count"):
+		return
+	var starter_count: Variant = card.get("starter_count")
+	if not _is_int_value(starter_count):
+		errors.append("%s: starter_count must be an integer value (got %s)" % [where, str(starter_count)])
+		return
+	if int(starter_count) < 0:
+		errors.append("%s: starter_count must be >= 0 (got %s)" % [where, str(starter_count)])
 
 
 ## Card effects always require a target (unlike enemy intent steps, which

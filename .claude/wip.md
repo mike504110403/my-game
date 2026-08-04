@@ -22,7 +22,8 @@
 ## 波次計畫（剩餘）
 
 4. **Wave 4 內容 + 全量美術（下一步，brief 待寫）**：卡牌 14→30–40 張、敵人 4→8–10、平衡粗調（整合測試 seed 可能要調）；美術 manifest 放 repo 根或 assets/（**containment：out 必須在 manifest 目錄下**），全卡圖/敵人/背景/UI 批次生成，掛 `docs/art/style-anchor.png` 當參考圖，大腦親自跑 `tools/imgen/generate.py`。注意：新卡 apply_status 一律要顯式 `status` 欄位；新敵人 intent 可用 damage/san_damage/block/apply_status。
-   低優先掛帳（Wave 4 或之後順帶）：reward.gd 兩個 handler 重複碼抽 `_resolve_reward(index)`、`_card_db()` 三處重複再抽共用、reward/settlement 場景視覺層次。
+   **4a 進行中補記（2026-08-05）**：4a 首輪 review 打回 5 MAJOR，修正輪（wave4-content-fill-fix brief）處理中。**Mike 已核准排「既有卡重平衡」**：修正輪複審過後、merge 前，在同一條 feature/content-fill 上做——對象 rite_of_blood（+133% SAN 溢價）、eldritch_pact（2費換2能量淨0卻3SAN）等 reviewer 點名的既有卡，目標數值以修正輪的 100-seed 勝率探針 + 支配重掃結果為依據，重平衡後跑同一探針對照。
+   低優先掛帳（Wave 4 或之後順帶）：reward.gd 兩個 handler 重複碼抽 `_resolve_reward(index)`、`_card_db()` 三處重複再抽共用、reward/settlement 場景視覺層次、CardDB 資料路徑注入 seam（starter_count 呼叫點守護用）、creeping_dread 之外既有卡文案巡檢。
 4. **Wave 4 內容 + 全量美術**：卡牌擴到 30–40 張、敵人 8–10、平衡粗調；美術 manifest 放 repo 根或 assets/（**containment 限制：out 必須在 manifest 目錄下**），全卡圖/敵人/背景/UI 批次生成，掛 `docs/art/style-anchor.png` 當參考圖。
 5. **Wave 5 發佈**：音效（CC0）、匯出 Win/Linux、Steam App 建置、商店頁素材（capsule 各尺寸用錨點風格 + 字體排字，**AI 不生字**）、AI disclosure、上傳審核、Coming Soon ≥2 週後發售。
 

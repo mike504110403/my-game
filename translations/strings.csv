@@ -32,7 +32,7 @@ card.heavy_blow.desc,Deal 10 damage.,造成 10 點傷害。
 card.cleave.name,Cleave,橫掃
 card.cleave.desc,Deal 5 damage to all enemies.,對所有敵人造成 5 點傷害。
 card.rite_of_blood.name,Rite of Blood,血之儀式
-card.rite_of_blood.desc,Deal 14 damage. Costs 1 Sanity.,造成 14 點傷害。消耗 1 點理智。
+card.rite_of_blood.desc,Deal 9 damage. Costs 1 Sanity.,造成 9 點傷害。消耗 1 點理智。
 card.defend.name,Defend,防禦
 card.defend.desc,Gain 5 Block.,獲得 5 點格擋。
 card.dodge.name,Dodge,閃避
@@ -42,20 +42,61 @@ card.quick_thinking.desc,Draw 2 cards.,抽 2 張牌。
 card.forbidden_ritual.name,Forbidden Ritual,禁忌儀式
 card.forbidden_ritual.desc,Draw 3 cards. Costs 2 Sanity.,抽 3 張牌。消耗 2 點理智。
 card.iron_will.name,Iron Will,鋼鐵意志
-card.iron_will.desc,Gain a persistent shield.,獲得持續護盾。
+card.iron_will.desc,Gain 1 persistent Strength.,獲得 1 點持續力量。
 card.focused_mind.name,Focused Mind,專注心靈
 card.focused_mind.desc,Gain 1 Energy.,獲得 1 點能量。
 card.eldritch_pact.name,Eldritch Pact,魔怪契約
-card.eldritch_pact.desc,Gain 2 Energy. Costs 3 Sanity.,獲得 2 點能量。消耗 3 點理智。
+card.eldritch_pact.desc,Gain 2 Energy. Costs 2 Sanity.,獲得 2 點能量。消耗 2 點理智。
 card.gibbering_fear.name,Gibbering Fear,囈語恐懼
 card.gibbering_fear.desc,Lose 3 Sanity.,損失 3 點理智。
 card.paranoid_delusion.name,Paranoid Delusion,妄想錯覺
 card.paranoid_delusion.desc,Deal 4 damage to yourself.,對自己造成 4 點傷害。
 card.creeping_dread.name,Creeping Dread,漸生恐懼
-card.creeping_dread.desc,Apply a lingering dread status to yourself.,對自己施加持續恐懼狀態。
+card.creeping_dread.desc,Apply Vulnerable to yourself.,對自己施加易傷。
+card.rusty_hook.name,Rusty Hook,生鏽鉤爪
+card.rusty_hook.desc,Deal 3 damage.,造成 3 點傷害。
+card.parting_blow.name,Parting Blow,抽身一擊
+card.parting_blow.desc,Deal 4 damage. Gain 4 Block.,造成 4 點傷害。獲得 4 點格擋。
+card.harpoon_strike.name,Harpoon Strike,魚叉突刺
+card.harpoon_strike.desc,Deal 12 damage.,造成 12 點傷害。
+card.brutal_smash.name,Brutal Smash,蠻力粉碎
+card.brutal_smash.desc,Deal 18 damage.,造成 18 點傷害。
+card.tentacle_lash.name,Tentacle Lash,觸手鞭擊
+card.tentacle_lash.desc,Deal 5 damage. Apply Vulnerable to the enemy.,造成 5 點傷害。使敵人陷入易傷狀態。
+card.chorus_of_screams.name,Chorus of Screams,尖嘯合鳴
+card.chorus_of_screams.desc,Deal 8 damage to all enemies. Apply Vulnerable.,對所有敵人造成 8 點傷害。使敵人陷入易傷狀態。
+card.blood_offering.name,Blood Offering,血之獻祭
+card.blood_offering.desc,Deal 5 damage. Costs 1 Sanity.,造成 5 點傷害。消耗 1 點理智。
+card.ward_of_ash.name,Ward of Ash,灰燼護符
+card.ward_of_ash.desc,Gain 4 Block.,獲得 4 點格擋。
+card.unnerving_gaze.name,Unnerving Gaze,懾人凝視
+card.unnerving_gaze.desc,Apply Vulnerable to an enemy.,使敵人陷入易傷狀態。
+card.clarity_of_purpose.name,Clarity of Purpose,澄明之志
+card.clarity_of_purpose.desc,Draw 2 cards. Gain 5 Block.,抽 2 張牌。獲得 5 點格擋。
+card.bulwark_of_flesh.name,Bulwark of Flesh,血肉壁壘
+card.bulwark_of_flesh.desc,Gain 12 Block.,獲得 12 點格擋。
+card.mind_over_matter.name,Mind Over Matter,意志凌駕血肉
+card.mind_over_matter.desc,Heal 8 HP.,恢復 8 點生命。
+card.pact_of_whispers.name,Pact of Whispers,低語之約
+card.pact_of_whispers.desc,Draw 2 cards. Costs 1 Sanity.,抽 2 張牌。消耗 1 點理智。
+card.unyielding_resolve.name,Unyielding Resolve,不屈意志
+card.unyielding_resolve.desc,Gain 2 persistent Strength.,獲得 2 點持續力量。
+card.black_covenant.name,Black Covenant,黑暗契約
+card.black_covenant.desc,Gain 2 persistent Strength. Costs 2 Sanity.,獲得 2 點持續力量。消耗 2 點理智。
+card.whispering_madness.name,Whispering Madness,狂亂囈語
+card.whispering_madness.desc,Lose 4 Sanity.,損失 4 點理智。
+card.shattered_psyche.name,Shattered Psyche,破碎心靈
+card.shattered_psyche.desc,Deal 6 damage to yourself.,對自己造成 6 點傷害。
+card.eldritch_whispers.name,Eldritch Whispers,邪異低語
+card.eldritch_whispers.desc,Lose 2 Sanity. Apply Vulnerable to yourself.,損失 2 點理智。對自己施加易傷狀態。
 enemy.cultist.name,Cultist,狂信徒
 enemy.deep_one.name,Deep One,深潛者
 enemy.shoggoth_spawn.name,Shoggoth Spawn,修格斯之裔
+enemy.ghast.name,Ghast,魘魔
+enemy.cave_dweller.name,Cave Dweller,穴居者
+enemy.brine_witch.name,Brine Witch,鹹潮女巫
+enemy.barnacled_horror.name,Barnacled Horror,藤壺駭物
+enemy.whisper_swarm.name,Whisper Swarm,低語蟲群
 enemy.abyssal_high_priest.name,Abyssal High Priest,深淵祭司
 relic.blood_amulet.name,Blood Amulet,血之護符
 relic.blood_amulet.desc,Increases max HP by 10.,最大生命提升 10 點。
