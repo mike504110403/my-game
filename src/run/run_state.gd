@@ -128,6 +128,7 @@ func setup_run(rng: RandomNumberGenerator) -> Array[String]:
 	_run_outcome = OUTCOME_ONGOING
 	_awaiting_settle = false
 	_awaiting_reward = false
+	_advanced_since_battle = false
 	_pending_rewards = []
 	_pending_relic_granted = ""
 	_last_errors = []
@@ -159,7 +160,6 @@ func is_boss_encounter() -> bool:
 ## error).
 func begin_battle() -> BattleState:
 	_last_errors = []
-	_advanced_since_battle = false
 	if _run_outcome != OUTCOME_ONGOING:
 		_last_errors.append("run already decided (%s)" % _run_outcome)
 		return null
@@ -185,6 +185,10 @@ func begin_battle() -> BattleState:
 		_last_errors = errors
 		return null
 
+	# Clear the advance guard only once a battle actually starts — a failed
+	# begin_battle() must not re-arm advance() (that would reopen the
+	# skipped-encounter hole the guard exists for).
+	_advanced_since_battle = false
 	_awaiting_settle = true
 	return battle
 

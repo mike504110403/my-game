@@ -117,9 +117,12 @@ func _handle_battle_over() -> void:
 	if not settle.get("ok", false):
 		# Defensive: _settled already guards against calling this twice for
 		# the same battle, so this should be unreachable — but if RunState
-		# ever refuses (state-machine mismatch), staying on this screen beats
-		# transitioning into a reward/settlement scene with no data.
+		# ever refuses (state-machine mismatch), fall back to the setup-failed
+		# UI (generic message + back button) so the player is never stuck on
+		# a screen with no exit.
 		push_error("settle_battle() failed: %s" % str(settle.get("reason", "")))
+		_setup_failed = true
+		_refresh()
 		return
 	if _run.run_outcome() != RunState.OUTCOME_ONGOING:
 		get_tree().change_scene_to_file("res://scenes/settlement.tscn")
