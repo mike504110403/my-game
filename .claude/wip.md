@@ -4,7 +4,10 @@
 全部見 `CLAUDE.md` + `docs/adr/`。摘要：Godot 4／run 制 deckbuilder／極簡 SAN／AI 墨線版畫（Gemini API 管線）／英繁雙語／$2.99／Win+Linux／名稱 Sanity Toll。
 
 ## 波次計畫
-1. **Wave 1（進行中）**：Godot 專案骨架 + 資料 schema + i18n + 測試框架（`feature/godot-scaffold`）；Gemini 生圖腳本（`feature/imgen-pipeline`）。
+1. **Wave 1 ✅ 完成（2026-08-04）**：imgen 管線（25eb470，兩輪 review）+ Godot 骨架（730493f，三輪 review）皆 merge 回 dev。退件 3 次，教訓已修進 brief 模板源頭（枚舉消費者、信任邊界）。
+   - feature 分支未刪（規則：dev 推 remote 後才刪）。
+   - 低優先 backlog：imgen 測試強度三洞（原子寫入/validate=True/redirect 接線）、manifest 非字串欄位噴 traceback、review 對話式註解清理。
+   - **Wave 4 注意**：imgen out 路徑 containment 限制在 manifest 所在目錄下——全量美術 manifest 要放 repo 根（或 assets/）。
 2. Wave 2：戰鬥核心 loop（出牌/能量/敵人意圖/SAN 三規則）。
 3. Wave 3：Run 結構（地圖節點、獎勵、遺物、Boss）。
 4. Wave 4：內容填充（40 卡、8–10 敵、平衡）+ 全量美術生成。
