@@ -33,7 +33,7 @@
 - 驗收必親跑測試 + 自己做變異抽查（本輪 3 次退件都是 reviewer 變異測試抓到的，綠路徑驗收不夠）。
 - Reviewer/worker prompt 回報段唯一合法句式：「完成後必須用 SendMessage 回 main（務必帶 summary 參數），不要只結束回合」。
 - brief 模板已更新（`~/.claude/skills/brief/SKILL.md`）：變異證明要枚舉全部消費者/同類方法；外部輸入要標信任邊界。
-- feature 分支（godot-scaffold / imgen-pipeline）保留中，dev 推 remote（需 Mike 授權）後才刪。`.claude/worktrees/` 兩個殘留 worktree 佔著舊分支，清理時先 `git worktree remove`。
+- Wave 1 的 feature 分支與 agent worktree 已全數清除（2026-08-04 Mike 指示），現存分支只有 `dev` 與 `main`。`dev` 尚未推 remote（推之前必問 Mike）。
 - 低優先 backlog：imgen 測試強度三洞（原子寫入 / validate=True / redirect 接線未驗裝進 opener）、manifest 非字串欄位噴 traceback、`docs/art/style-calibration.md` 還是 DeeVid 版要改寫成 Gemini 管線版。
 
 ## 時程
