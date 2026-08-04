@@ -93,9 +93,12 @@ var _last_errors: Array[String] = []
 # Public seam
 # ---------------------------------------------------------------------------
 
-## Initializes a fresh run: full hp/san, one copy of every non-madness card,
-## no relics, encounter 1. Returns an error list (empty == success); on any
-## error, state is left untouched (caller should not proceed).
+## Initializes a fresh run: full hp/san, a starting deck built from each
+## card's starter_count (Wave 4a — see docs/adr and the cards.json data;
+## the shipped data sums starter_count to exactly 10: strike x4, defend x4,
+## heavy_blow x1, dodge x1), no relics, encounter 1. Returns an error list
+## (empty == success); on any error, state is left untouched (caller should
+## not proceed).
 func setup_run(rng: RandomNumberGenerator) -> Array[String]:
 	var errors: Array[String] = []
 	if rng == null:
@@ -109,12 +112,19 @@ func setup_run(rng: RandomNumberGenerator) -> Array[String]:
 		_last_errors = errors
 		return errors
 
+	# Wave 4a: the starting deck is no longer "one of every non-madness
+	# card" — each card declares how many starter copies it contributes via
+	# its optional starter_count field (default 0). Madness cards are still
+	# never eligible, even if starter_count were mistakenly set on one.
 	var deck_ids: Array[String] = []
 	for card in db.all_cards():
-		if String(card.get("type", "")) != CARD_TYPE_MADNESS:
+		if String(card.get("type", "")) == CARD_TYPE_MADNESS:
+			continue
+		var starter_count: int = int(card.get("starter_count", 0))
+		for i in range(starter_count):
 			deck_ids.append(String(card.get("id", "")))
 	if deck_ids.is_empty():
-		errors.append("no non-madness cards available to build the starting deck")
+		errors.append("no starter cards configured (starter_count) to build the starting deck")
 		_last_errors = errors
 		return errors
 
