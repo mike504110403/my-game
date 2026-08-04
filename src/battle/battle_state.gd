@@ -1,6 +1,6 @@
 extends RefCounted
 class_name BattleState
-## BattleState — headless battle loop logic (Wave 2).
+## BattleState — headless battle loop logic (Wave 2 + Wave 3 config).
 ##
 ## Pure logic, no scene-tree dependency beyond reaching the CardDB autoload
 ## for card/enemy data. All randomness (shuffling, SAN-rule-3 discard) goes
@@ -8,11 +8,12 @@ class_name BattleState
 ## reproducible from a seed — no bare randi()/randf() anywhere in this file.
 ##
 ## Public seam (what tests and scenes/battle.gd depend on):
-##   setup(enemy_id, rng) -> Array[String]   error list, empty == success
+##   setup(enemy_id, rng, config={}) -> Array[String]  error list, empty == success
 ##   play_card(hand_index) -> Dictionary     {ok:false, reason} on illegal input
 ##   end_turn() -> Dictionary                enemy action + new-turn summary
-##   hand() / energy() / player_hp() / player_san() / player_block()
-##   enemy_hp() / enemy_intent() / deck_count() / discard_count() / outcome()
+##   hand() / energy() / player_hp() / player_max_hp() / player_san()
+##   player_block() / enemy_hp() / enemy_intent() / deck_count()
+##   discard_count() / outcome()
 ##
 ## Everything else (effect execution, status bookkeeping, deck/discard
 ## management) is an implementation detail.
@@ -24,7 +25,20 @@ class_name BattleState
 ## enemy), not *which* status it is. An effect with no "status" key, or one
 ## outside the whitelist, is flagged by setup()'s pre-flight scan
 ## (_scan_card_statuses / _scan_enemy_statuses) and never crashes at
-## execution time.
+## execution time. Enemy intent steps have no "target" field at all
+## (per schema) — apply_status and block intent steps always act on the
+## enemy itself; this is implemented by routing them through the same
+## _apply_status()/_apply_block() helpers with target hardcoded to
+## TARGET_ENEMY rather than a second copy of the logic.
+##
+## Design note on setup()'s config: every key is optional and defaults to
+## Wave 2 behavior (full-health fresh player, all-non-madness starting
+## deck, no first-turn energy bonus). This lets RunState carry hp/san/deck/
+## relic effects across battles without BattleState knowing anything about
+## runs, relics, or rewards — it only ever sees plain scalars/arrays.
+## An unknown config key is a signal that the caller (RunState, or a test)
+## disagrees with BattleState about the contract, so it is reported in the
+## error list like any other malformed input rather than silently ignored.
 
 const PLAYER_MAX_HP := 70
 const PLAYER_MAX_SAN := 50
@@ -32,6 +46,7 @@ const PLAYER_MAX_ENERGY := 3
 const CARDS_PER_TURN := 5
 
 const TARGET_SELF := "self"
+const TARGET_ENEMY := "enemy"
 
 const OP_DAMAGE := "damage"
 const OP_BLOCK := "block"
@@ -54,19 +69,40 @@ const OUTCOME_ONGOING := "ongoing"
 const OUTCOME_VICTORY := "victory"
 const OUTCOME_DEFEAT := "defeat"
 
-var _player_hp := PLAYER_MAX_HP
+## setup()'s config Dictionary keys. Anything else present is an error.
+const CONFIG_DECK := "deck"
+const CONFIG_START_HP := "start_hp"
+const CONFIG_START_SAN := "start_san"
+const CONFIG_START_STRENGTH := "start_strength"
+const CONFIG_MAX_HP := "max_hp"
+const CONFIG_FIRST_TURN_BONUS_ENERGY := "first_turn_bonus_energy"
+const ALLOWED_CONFIG_KEYS: Array[String] = [
+	CONFIG_DECK,
+	CONFIG_START_HP,
+	CONFIG_START_SAN,
+	CONFIG_START_STRENGTH,
+	CONFIG_MAX_HP,
+	CONFIG_FIRST_TURN_BONUS_ENERGY,
+]
+
+
+## A combatant's mutable combat stats. Player and enemy each own one
+## instance; only fields that both sides actually have live here (san and
+## energy are player-only concepts and stay as separate BattleState fields).
+class Combatant:
+	var hp: int = 0
+	var max_hp: int = 0
+	var block: int = 0
+	var strength: int = 0
+	var vulnerable_turns: int = 0
+
+
+var _player: Combatant
 var _player_san := PLAYER_MAX_SAN
 var _player_energy := PLAYER_MAX_ENERGY
-var _player_block := 0
-var _player_strength := 0
-var _player_vulnerable_turns := 0
 
+var _enemy: Combatant
 var _enemy_id := ""
-var _enemy_hp := 0
-var _enemy_max_hp := 0
-var _enemy_block := 0
-var _enemy_strength := 0
-var _enemy_vulnerable_turns := 0
 var _enemy_pattern: Array = []
 var _enemy_pattern_index := 0
 
@@ -85,11 +121,25 @@ var _rng: RandomNumberGenerator
 ## Initializes a fresh battle against enemy_id, drawing the opening hand.
 ## Returns an error list (empty == success); on any error, state is left
 ## untouched (caller should not proceed to play_card()/end_turn()).
-func setup(enemy_id: String, rng: RandomNumberGenerator) -> Array[String]:
+##
+## config (all keys optional, default = Wave 2 behavior):
+##   deck: Array[String]              this battle's deck; default = all
+##                                     non-madness cards, one copy each.
+##   start_hp: int                    default = max_hp (full health)
+##   start_san: int                   default = PLAYER_MAX_SAN
+##   start_strength: int              default = 0
+##   max_hp: int                      default = PLAYER_MAX_HP
+##   first_turn_bonus_energy: int     default = 0, applies to turn 1 only
+## Any key outside this set is reported as a setup error.
+func setup(enemy_id: String, rng: RandomNumberGenerator, config: Dictionary = {}) -> Array[String]:
 	var errors: Array[String] = []
 	if rng == null:
 		errors.append("rng must not be null")
 		return errors
+
+	for key in config.keys():
+		if not ALLOWED_CONFIG_KEYS.has(String(key)):
+			errors.append("setup() config: unknown key '%s'" % str(key))
 
 	var db := _card_db()
 	if db == null:
@@ -101,15 +151,15 @@ func setup(enemy_id: String, rng: RandomNumberGenerator) -> Array[String]:
 		errors.append("unknown enemy_id '%s'" % enemy_id)
 		return errors
 
-	var deck_ids: Array[String] = []
+	var default_deck_ids: Array[String] = []
 	for card in db.all_cards():
 		# Scan ALL cards (madness included) — madness cards stay out of the
-		# starting deck but can still enter play later (SAN rule 2, Wave 3),
-		# so their statuses must pass the whitelist too.
+		# default starting deck but can still enter play later (SAN rule 2,
+		# reward pool), so their statuses must pass the whitelist too.
 		_scan_card_statuses(card, errors)
 		if String(card.get("type", "")) == "madness":
 			continue
-		deck_ids.append(String(card.get("id", "")))
+		default_deck_ids.append(String(card.get("id", "")))
 
 	_scan_enemy_statuses(enemy, errors)
 
@@ -118,19 +168,30 @@ func setup(enemy_id: String, rng: RandomNumberGenerator) -> Array[String]:
 
 	_rng = rng
 
-	_player_hp = PLAYER_MAX_HP
-	_player_san = PLAYER_MAX_SAN
-	_player_energy = PLAYER_MAX_ENERGY
-	_player_block = 0
-	_player_strength = 0
-	_player_vulnerable_turns = 0
+	var max_hp: int = int(config.get(CONFIG_MAX_HP, PLAYER_MAX_HP))
+	_player = Combatant.new()
+	_player.max_hp = max_hp
+	_player.hp = int(config.get(CONFIG_START_HP, max_hp))
+	_player.block = 0
+	_player.strength = int(config.get(CONFIG_START_STRENGTH, 0))
+	_player.vulnerable_turns = 0
+
+	_player_san = int(config.get(CONFIG_START_SAN, PLAYER_MAX_SAN))
+
+	var deck_config: Variant = config.get(CONFIG_DECK, null)
+	var deck_ids: Array[String] = default_deck_ids
+	if deck_config is Array:
+		deck_ids = []
+		for id in (deck_config as Array):
+			deck_ids.append(String(id))
 
 	_enemy_id = enemy_id
-	_enemy_max_hp = int(enemy.get("max_hp", 0))
-	_enemy_hp = _enemy_max_hp
-	_enemy_block = 0
-	_enemy_strength = 0
-	_enemy_vulnerable_turns = 0
+	_enemy = Combatant.new()
+	_enemy.max_hp = int(enemy.get("max_hp", 0))
+	_enemy.hp = _enemy.max_hp
+	_enemy.block = 0
+	_enemy.strength = 0
+	_enemy.vulnerable_turns = 0
 	_enemy_pattern = enemy.get("intent_pattern", []) as Array
 	_enemy_pattern_index = 0
 
@@ -140,6 +201,7 @@ func setup(enemy_id: String, rng: RandomNumberGenerator) -> Array[String]:
 	_discard.clear()
 
 	_outcome = OUTCOME_ONGOING
+	_player_energy = PLAYER_MAX_ENERGY + int(config.get(CONFIG_FIRST_TURN_BONUS_ENERGY, 0))
 	_draw_cards(CARDS_PER_TURN)
 
 	return errors
@@ -175,7 +237,7 @@ func play_card(hand_index: int) -> Dictionary:
 	# clamped at 0 rather than blocking the play.
 	var san_cost: int = int(card.get("san_cost", 0))
 	if san_cost > 0:
-		_player_san = max(0, _player_san - san_cost)
+		_apply_san_damage(san_cost)
 
 	var events: Array = []
 	for effect in (card.get("effects", []) as Array):
@@ -201,6 +263,11 @@ func end_turn() -> Dictionary:
 
 	var enemy_events: Array = []
 	if not _enemy_pattern.is_empty():
+		# Enemy block resets at the start of each enemy action, symmetric
+		# with player block resetting at the start of each player turn —
+		# a block intent step's protection is meant to last exactly until
+		# the enemy's next action, not accumulate forever.
+		_enemy.block = 0
 		var intent: Dictionary = _enemy_pattern[_enemy_pattern_index % _enemy_pattern.size()]
 		enemy_events.append(_execute_enemy_intent(intent))
 		_enemy_pattern_index = (_enemy_pattern_index + 1) % _enemy_pattern.size()
@@ -225,7 +292,11 @@ func energy() -> int:
 
 
 func player_hp() -> int:
-	return _player_hp
+	return _player.hp
+
+
+func player_max_hp() -> int:
+	return _player.max_hp
 
 
 func player_san() -> int:
@@ -233,11 +304,11 @@ func player_san() -> int:
 
 
 func player_block() -> int:
-	return _player_block
+	return _player.block
 
 
 func enemy_hp() -> int:
-	return _enemy_hp
+	return _enemy.hp
 
 
 func enemy_intent() -> Dictionary:
@@ -278,13 +349,11 @@ func _execute_player_effect(effect: Dictionary) -> Dictionary:
 			_player_energy += value
 			return {"op": op, "energy": _player_energy}
 		OP_SAN_DAMAGE:
-			var before := _player_san
-			_player_san = max(0, _player_san - value)
-			return {"op": op, "san_lost": before - _player_san}
+			return {"op": op, "san_lost": _apply_san_damage(value)}
 		OP_HEAL:
-			var before_hp := _player_hp
-			_player_hp = min(PLAYER_MAX_HP, _player_hp + value)
-			return {"op": op, "healed": _player_hp - before_hp}
+			var before_hp := _player.hp
+			_player.hp = min(_player.max_hp, _player.hp + value)
+			return {"op": op, "healed": _player.hp - before_hp}
 		OP_APPLY_STATUS:
 			return _apply_status(effect, target)
 		_:
@@ -296,29 +365,49 @@ func _resolve_card_damage(value: int, target: String) -> Dictionary:
 		# Self-inflicted damage goes through the same block-then-hp order as
 		# incoming enemy damage — a stacked block should absorb a self-damage
 		# card exactly like it absorbs an enemy hit. By design it is NOT
-		# modified by vulnerable or strength (those only scale attacks).
-		var block_absorbed: int = min(_player_block, value)
-		_player_block -= block_absorbed
-		var hp_lost: int = value - block_absorbed
-		_player_hp = max(0, _player_hp - hp_lost)
-		return {"op": OP_DAMAGE, "target": "self", "amount": value, "block_absorbed": block_absorbed, "hp_lost": hp_lost}
+		# modified by vulnerable or strength (those only scale attacks), so
+		# it does not go through _resolve_damage()'s source/target math —
+		# only the shared block-then-hp absorption step.
+		var result := _absorb_incoming_damage(_player, value)
+		result["op"] = OP_DAMAGE
+		result["target"] = "self"
+		return result
 
 	# "enemy" and "all_enemies" are equivalent in Wave 2 (single enemy).
-	var amount := value + _player_strength
-	if _enemy_vulnerable_turns > 0:
+	var result := _resolve_damage(_player, _enemy, value)
+	result["op"] = OP_DAMAGE
+	result["target"] = "enemy"
+	return result
+
+
+## Full attack resolution: source's strength adds to the base value, then
+## target's vulnerable status multiplies it, then it lands via the shared
+## block-then-hp absorption. Used for both player-attacks-enemy and
+## enemy-attacks-player — the two are identical except which Combatant is
+## source and which is target.
+func _resolve_damage(source: Combatant, target: Combatant, base_value: int) -> Dictionary:
+	var amount := base_value + source.strength
+	if target.vulnerable_turns > 0:
 		amount = int(floor(amount * VULNERABLE_MULTIPLIER))
-	var block_absorbed: int = min(_enemy_block, amount)
-	_enemy_block -= block_absorbed
+	return _absorb_incoming_damage(target, amount)
+
+
+## Shared "block absorbs first, remainder hits hp" math — the one piece of
+## logic every damage path (self-damage, player attack, enemy attack) has
+## in common.
+func _absorb_incoming_damage(target: Combatant, amount: int) -> Dictionary:
+	var block_absorbed: int = min(target.block, amount)
+	target.block -= block_absorbed
 	var hp_lost: int = amount - block_absorbed
-	_enemy_hp = max(0, _enemy_hp - hp_lost)
-	return {"op": OP_DAMAGE, "target": "enemy", "amount": amount, "block_absorbed": block_absorbed, "hp_lost": hp_lost}
+	target.hp = max(0, target.hp - hp_lost)
+	return {"amount": amount, "block_absorbed": block_absorbed, "hp_lost": hp_lost}
 
 
 func _apply_block(value: int, target: String) -> Dictionary:
 	if target == TARGET_SELF:
-		_player_block += value
+		_player.block += value
 		return {"op": OP_BLOCK, "target": "self", "amount": value}
-	_enemy_block += value
+	_enemy.block += value
 	return {"op": OP_BLOCK, "target": "enemy", "amount": value}
 
 
@@ -328,25 +417,30 @@ func _apply_status(effect: Dictionary, target: String) -> Dictionary:
 		return {"op": OP_APPLY_STATUS, "ignored": true, "reason": "unknown_status"}
 
 	var value := int(effect.get("value", 0))
-	if target == TARGET_SELF:
-		if status_name == STATUS_STRENGTH:
-			_player_strength += value
-		else:
-			_player_vulnerable_turns += value
+	var who: Combatant = _player if target == TARGET_SELF else _enemy
+	if status_name == STATUS_STRENGTH:
+		who.strength += value
 	else:
-		if status_name == STATUS_STRENGTH:
-			_enemy_strength += value
-		else:
-			_enemy_vulnerable_turns += value
+		who.vulnerable_turns += value
 	return {"op": OP_APPLY_STATUS, "status": status_name, "target": target, "value": value}
+
+
+## Shared SAN-loss math (SAN only ever belongs to the player — enemies have
+## no SAN). Used by both SAN rule 1 (san_cost on played cards) and enemy
+## intent's san_damage op; returns how much SAN was actually lost (clamped
+## at 0), matching what both call sites need to report.
+func _apply_san_damage(value: int) -> int:
+	var before := _player_san
+	_player_san = max(0, _player_san - value)
+	return before - _player_san
 
 
 # ---------------------------------------------------------------------------
 # Internal: effect execution (enemy side)
 #
-# Only damage and san_damage are dispatched, per spec — other intent ops
-# (e.g. deep_one's "block" step) are recognized-but-not-yet-supported and
-# intentionally no-op rather than crash.
+# Enemy intent steps have no "target" field (per schema) — apply_status and
+# block always act on the enemy itself, so they route through the same
+# helpers as the player side with target hardcoded to TARGET_ENEMY.
 # ---------------------------------------------------------------------------
 
 func _execute_enemy_intent(intent: Dictionary) -> Dictionary:
@@ -355,18 +449,15 @@ func _execute_enemy_intent(intent: Dictionary) -> Dictionary:
 
 	match op:
 		OP_DAMAGE:
-			var amount := value + _enemy_strength
-			if _player_vulnerable_turns > 0:
-				amount = int(floor(amount * VULNERABLE_MULTIPLIER))
-			var block_absorbed: int = min(_player_block, amount)
-			_player_block -= block_absorbed
-			var hp_lost: int = amount - block_absorbed
-			_player_hp = max(0, _player_hp - hp_lost)
-			return {"op": op, "amount": amount, "block_absorbed": block_absorbed, "hp_lost": hp_lost}
+			var result := _resolve_damage(_enemy, _player, value)
+			result["op"] = op
+			return result
 		OP_SAN_DAMAGE:
-			var before := _player_san
-			_player_san = max(0, _player_san - value)
-			return {"op": op, "san_lost": before - _player_san}
+			return {"op": op, "san_lost": _apply_san_damage(value)}
+		OP_BLOCK:
+			return _apply_block(value, TARGET_ENEMY)
+		OP_APPLY_STATUS:
+			return _apply_status(intent, TARGET_ENEMY)
 		_:
 			return {"op": op, "ignored": true}
 
@@ -375,18 +466,18 @@ func _execute_enemy_intent(intent: Dictionary) -> Dictionary:
 ## resolution (e.g. a lethal counter-hit lands the instant enemy_hp drops to
 ## 0), the outcome is decided as the player's victory, not a defeat.
 func _update_outcome() -> void:
-	if _enemy_hp <= 0:
+	if _enemy.hp <= 0:
 		_outcome = OUTCOME_VICTORY
-	elif _player_hp <= 0:
+	elif _player.hp <= 0:
 		_outcome = OUTCOME_DEFEAT
 
 
 func _start_player_turn() -> Dictionary:
-	_player_block = 0
-	if _player_vulnerable_turns > 0:
-		_player_vulnerable_turns -= 1
-	if _enemy_vulnerable_turns > 0:
-		_enemy_vulnerable_turns -= 1
+	_player.block = 0
+	if _player.vulnerable_turns > 0:
+		_player.vulnerable_turns -= 1
+	if _enemy.vulnerable_turns > 0:
+		_enemy.vulnerable_turns -= 1
 	_player_energy = PLAYER_MAX_ENERGY
 
 	var to_draw: int = max(0, CARDS_PER_TURN - _hand.size())
@@ -446,6 +537,7 @@ func _is_known_status(name: String) -> bool:
 func _scan_card_statuses(card: Dictionary, errors: Array[String]) -> void:
 	for effect in (card.get("effects", []) as Array):
 		if not (effect is Dictionary):
+			errors.append("card '%s': effects entry is not a dictionary" % card.get("id", "?"))
 			continue
 		if String(effect.get("op", "")) != OP_APPLY_STATUS:
 			continue
