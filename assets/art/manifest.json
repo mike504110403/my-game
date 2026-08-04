@@ -1,0 +1,28 @@
+{
+  "defaults": {
+    "style_suffix": "Antique woodcut etching illustration, 1920s occult book plate style, exactly matching the art style of the reference image. Monochrome black ink on aged dark parchment, bold rough hatching lines, high contrast, single blood-red accent color. No text, no border, no watermark. Lovecraftian dread atmosphere.",
+    "reference_image": "style-anchor.png"
+  },
+  "images": [
+    { "id": "card_strike", "prompt": "A gnarled hand driving a rusted short blade forward through darkness, motion lines in rough hatching, blood-red accent along the blade edge.", "out": "cards/strike.png" },
+    { "id": "card_heavy_blow", "prompt": "A massive two-handed maul crashing down onto cracked stone, splinters flying, blood-red accent in the impact crack.", "out": "cards/heavy_blow.png" },
+    { "id": "card_cleave", "prompt": "A sweeping arc of a curved blade cutting through coiling mist, multiple shadowy forms recoiling, blood-red accent tracing the blade's arc.", "out": "cards/cleave.png" },
+    { "id": "card_rite_of_blood", "prompt": "A ceremonial dagger held over an open palm, blood dripping into a shallow ritual bowl carved with runes, blood-red accent on the falling drops.", "out": "cards/rite_of_blood.png" },
+    { "id": "card_defend", "prompt": "A battered round wooden shield braced against a press of clawing shadow-hands, blood-red accent on a single gouge in the shield.", "out": "cards/defend.png" },
+    { "id": "card_dodge", "prompt": "A cloaked figure twisting sideways away from grasping tentacles that close on empty air, blood-red accent in the figure's trailing scarf.", "out": "cards/dodge.png" },
+    { "id": "card_quick_thinking", "prompt": "Scattered manuscript pages and a quill racing across parchment by candlelight, diagrams of impossible geometry, blood-red accent on the candle flame.", "out": "cards/quick_thinking.png" },
+    { "id": "card_forbidden_ritual", "prompt": "A robed figure kneeling inside a circle of guttering candles around a glowing carved sigil, blood-red accent in the sigil's glow.", "out": "cards/forbidden_ritual.png" },
+    { "id": "card_iron_will", "prompt": "A clenched fist bound in heavy chains that are snapping apart link by link, blood-red accent on the strained knuckles.", "out": "cards/iron_will.png" },
+    { "id": "card_focused_mind", "prompt": "A furrowed human brow with a third eye opening at its center, radiating concentric etched lines, blood-red accent in the third eye's iris.", "out": "cards/focused_mind.png" },
+    { "id": "card_eldritch_pact", "prompt": "A human hand clasping a long-clawed inhuman hand over an unrolled contract of skin, blood-red accent on the signature line.", "out": "cards/eldritch_pact.png" },
+    { "id": "card_gibbering_fear", "prompt": "A face frozen in a silent scream, mouth impossibly wide, spiraling etched lines pulling inward behind it, blood-red accent deep in the throat.", "out": "cards/gibbering_fear.png" },
+    { "id": "card_paranoid_delusion", "prompt": "A man clawing at his own face while a crowd of identical mirrored eyes watches from the surrounding darkness, blood-red accent in every watching iris.", "out": "cards/paranoid_delusion.png" },
+    { "id": "card_creeping_dread", "prompt": "Black tendrils of shadow creeping up the back and shoulders of an unaware seated figure, blood-red accent where a tendril touches the neck.", "out": "cards/creeping_dread.png" },
+    { "id": "enemy_cultist", "prompt": "A hooded cultist priest holding a black candle, face hidden in shadow, blood-red accent on the candle flame.", "out": "enemies/cultist.png" },
+    { "id": "enemy_deep_one", "prompt": "A fish-frog humanoid rising waist-deep from a dark tide pool, gills flared, webbed claws spread, blood-red accent in its round staring eye.", "out": "enemies/deep_one.png" },
+    { "id": "enemy_shoggoth_spawn", "prompt": "An amorphous bubbling mass sprouting dozens of mismatched eyes and mouths, pseudopods reaching outward, blood-red accent in the central largest eye.", "out": "enemies/shoggoth_spawn.png" },
+    { "id": "enemy_abyssal_high_priest", "prompt": "A towering robed high priest crowned with an anglerfish lure headdress, holding a staff of twisted coral, rows of kneeling silhouettes before him, blood-red accent on the dangling lure.", "out": "enemies/abyssal_high_priest.png" },
+    { "id": "bg_battle", "prompt": "A ruined cyclopean temple interior with a cracked stone altar and leaning monolithic pillars, torchlit, wide composition with an open uncluttered center, muted detail, blood-red accent only in two distant torch flames.", "out": "bg/battle.png" },
+    { "id": "bg_menu", "prompt": "A sunken city skyline of impossible non-Euclidean towers beneath dark rolling waves seen from the shore, a gibbous moon above, wide composition, blood-red accent on the tallest tower's pinnacle light.", "out": "bg/menu.png" }
+  ]
+}

@@ -1,0 +1,31 @@
+{
+  "defaults": {
+    "style_suffix": "Antique woodcut etching illustration, 1920s occult book plate style, exactly matching the art style of the reference image. Monochrome black ink on aged dark parchment, bold rough hatching lines, high contrast, single blood-red accent color. No text, no border, no watermark. Lovecraftian dread atmosphere.",
+    "reference_image": "style-anchor.png"
+  },
+  "images": [
+    { "id": "card_rusty_hook", "prompt": "A barnacle-crusted rusty iron hook on a frayed rope swinging forward, blood-red accent of rust dripping from the point.", "out": "cards/rusty_hook.png" },
+    { "id": "card_parting_blow", "prompt": "A fighter striking backward with a dagger while retreating behind a raised buckler, blood-red accent along the dagger's edge.", "out": "cards/parting_blow.png" },
+    { "id": "card_harpoon_strike", "prompt": "A whaler's harpoon mid-thrust piercing through dark churning water, rope trailing, blood-red accent at the barbed tip.", "out": "cards/harpoon_strike.png" },
+    { "id": "card_brutal_smash", "prompt": "A colossal knotted club of driftwood and stone mid-swing shattering a stone slab, debris flying, blood-red accent in the fracture lines.", "out": "cards/brutal_smash.png" },
+    { "id": "card_tentacle_lash", "prompt": "A single long sucker-lined tentacle whipping across the frame leaving torn welts in the air, blood-red accent on the fresh welts.", "out": "cards/tentacle_lash.png" },
+    { "id": "card_chorus_of_screams", "prompt": "A wall of overlapping open screaming mouths emitting concentric shock-lines that bend the air, blood-red accent deep inside the central mouth.", "out": "cards/chorus_of_screams.png" },
+    { "id": "card_blood_offering", "prompt": "A cut palm held out over an altar edge, a thin stream of blood curling into mist toward unseen watchers, blood-red accent on the stream.", "out": "cards/blood_offering.png" },
+    { "id": "card_ward_of_ash", "prompt": "A hand scattering a protective circle of ash around booted feet, faint sigils in the ash line, blood-red accent on one glowing sigil.", "out": "cards/ward_of_ash.png" },
+    { "id": "card_unnerving_gaze", "prompt": "A single enormous unblinking human eye staring straight ahead, etched radiating lines forcing the viewer back, blood-red accent as a thin ring around the iris.", "out": "cards/unnerving_gaze.png" },
+    { "id": "card_clarity_of_purpose", "prompt": "A serene face with closed eyes at the calm center of a storm of swirling tentacles and papers, geometric halo lines, blood-red accent as a small flame at the brow.", "out": "cards/clarity_of_purpose.png" },
+    { "id": "card_bulwark_of_flesh", "prompt": "A rampart of layered writhing flesh and sinew rising from the ground like a wall, hands pressed from within, blood-red accent in the seams.", "out": "cards/bulwark_of_flesh.png" },
+    { "id": "card_mind_over_matter", "prompt": "A meditating figure whose wounds knit closed with threads of faint light, cross-legged above cracked ground, blood-red accent on the last open wound.", "out": "cards/mind_over_matter.png" },
+    { "id": "card_pact_of_whispers", "prompt": "A man leaning his ear toward a cluster of small shadow-mouths emerging from a wall, hand cupped to listen, blood-red accent on the closest mouth's tongue.", "out": "cards/pact_of_whispers.png" },
+    { "id": "card_unyielding_resolve", "prompt": "A lone figure leaning unbowed into a gale of tentacles and debris, coat whipping, fists clenched, blood-red accent in the set of the eyes.", "out": "cards/unyielding_resolve.png" },
+    { "id": "card_black_covenant", "prompt": "A black grimoire bound in veined hide, a bare hand pressed onto its cover as the veins pulse up the wrist, blood-red accent in the veins.", "out": "cards/black_covenant.png" },
+    { "id": "card_whispering_madness", "prompt": "A head clutched in both hands surrounded by spiraling ribbons of tiny illegible script converging into the ears, blood-red accent on the innermost ribbon.", "out": "cards/whispering_madness.png" },
+    { "id": "card_shattered_psyche", "prompt": "A porcelain human face cracking apart into drifting shards, hollow darkness behind, blood-red accent glowing in the widest crack.", "out": "cards/shattered_psyche.png" },
+    { "id": "card_eldritch_whispers", "prompt": "A haunted face flanked by two shadowy pairs of lips whispering into each ear, eyes wide and unfocused, blood-red accent on both whispering mouths.", "out": "cards/eldritch_whispers.png" },
+    { "id": "enemy_ghast", "prompt": "A gaunt pale hooved humanoid with no forehead and huge luminous eyes, crouched to leap on long limbs, blood-red accent in its gaping mouth.", "out": "enemies/ghast.png" },
+    { "id": "enemy_cave_dweller", "prompt": "A hulking blind troglodyte with moss-grown stone-like skin, feeling forward with massive cracked hands in a cavern, blood-red accent on ritual scars across its chest.", "out": "enemies/cave_dweller.png" },
+    { "id": "enemy_brine_witch", "prompt": "A salt-crusted hag wreathed in dripping seaweed, brine pouring from her sleeves, holding a cluster of hag-stones, blood-red accent in her single open eye.", "out": "enemies/brine_witch.png" },
+    { "id": "enemy_barnacled_horror", "prompt": "A massive hunched brute completely encrusted in barnacles and dead coral, seawater streaming off, one arm raised like a breakwater, blood-red accent on an exposed patch of raw flesh.", "out": "enemies/barnacled_horror.png" },
+    { "id": "enemy_whisper_swarm", "prompt": "A swirling cloud of dozens of tiny winged wisps, each a mouth with trailing vapor, engulfing a recoiling silhouette, blood-red accent on three leading mouths.", "out": "enemies/whisper_swarm.png" }
+  ]
+}
