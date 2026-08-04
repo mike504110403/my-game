@@ -1,13 +1,14 @@
-# WIP — Sanity Toll（更新：2026-08-04 Wave 3 完成）
+# WIP — Sanity Toll（更新：2026-08-05 Wave 4a+4b 素材完成）
 
-> 新 session 從這份文件接手。共識與決策見 `CLAUDE.md` + `docs/adr/`（引擎/骨架/美術管線/SAN 四份）。
+> 新 session 從這份文件接手。共識與決策見 `CLAUDE.md` + `docs/adr/`（引擎/骨架/美術管線/SAN/線性 run 五份）。
 
 ## 現況快照
 
-- **dev HEAD：`6352bd6`**（Wave 3 merge），working tree 乾淨。測試我親驗全綠：`godot --headless --path . -s res://tests/run_tests.gd`（ALL TESTS PASSED，253 條斷言）、imgen `python3 -m unittest discover tools/imgen`（63 OK，未動）。
-- 進度：**5 波完成 3**。下一波 Wave 4（內容 + 全量美術）。
-- `feature/run-structure` 已 merge 但**尚未刪**（規矩：dev 推上 remote 後才刪；推 dev 前必問 Mike。origin/dev 停在 37e90de，落後 Wave 3 整波）。
-- Godot 4.7.1 已裝（`/opt/homebrew/bin/godot`）。Gemini key 在 `~/.config/gemini/api-key`（600）。API 已花約 $0.36。
+- **dev HEAD：`95057fb`**（Wave 4a 內容 + 4b 全量美術雙 merge，已推 remote 並 ls-remote 驗證），working tree 乾淨。測試我親驗全綠（ALL TESTS PASSED，379+ 條斷言）。
+- 進度：**5 波完成 3.5**——Wave 4 剩「美術接線」（圖進 UI）即完成。
+- 內容定案：32 卡（attack 11/skill 10/power 5/madness 6，褻瀆 6）、9 敵（8 一般帶內 + boss）、starter 牌組 10 張（strike×4/defend×4/heavy_blow/dodge）、100-seed 探針勝率 49%。既有卡重平衡完成（rite_of_blood 9傷、eldritch_pact 1費2SAN）；殘餘 5 對支配已裁定接受（註解在 content_fill_tests.gd 檔頭，含判定口徑）。
+- 美術：43 張全量（32 卡/9 敵/2 背景）在 `assets/art/`，兩份 manifest 可重生，風格鎖 `assets/art/style-anchor.png`。API 累計約 $2.1。
+- Godot 4.7.1（`/opt/homebrew/bin/godot`）。Gemini key 在 `~/.config/gemini/api-key`（600）。
 
 ## 已完成
 
