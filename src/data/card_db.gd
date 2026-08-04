@@ -2,17 +2,27 @@ extends Node
 ## CardDB — data-driven card/enemy registry, loaded from JSON on _ready.
 ##
 ## Public API (the seam Wave 2 and tests depend on):
-##   get_card(id) -> Dictionary
-##   get_enemy(id) -> Dictionary
-##   all_cards() -> Array
-##   all_enemies() -> Array
-##   validate() -> Array[String]   (empty array == data is legal)
+##   get_card(id) -> Dictionary        (deep copy; safe to mutate)
+##   get_enemy(id) -> Dictionary       (deep copy; safe to mutate)
+##   all_cards() -> Array              (deep copies; safe to mutate)
+##   all_enemies() -> Array            (deep copies; safe to mutate)
+##   validate() -> Array[String]       (empty array == data is legal)
+##   reload() -> void                  (clears cache, re-reads from disk)
 ##
 ## Everything else (JSON loading, schema checks, translation completeness
 ## checks) is an implementation detail hidden behind this API.
+##
+## Translation completeness note: strings.csv is the source of truth for
+## translations, not the compiled .translation resources. validate() reads
+## strings.csv directly (FileAccess) so a CSV edit is caught immediately by
+## `godot --headless --path . -s res://tests/run_tests.gd` with no `--import`
+## step in between. It additionally cross-checks the compiled .translation
+## (via TranslationServer) against the CSV value and flags a mismatch as a
+## stale/out-of-date compiled translation.
 
 const CARDS_PATH := "res://data/cards.json"
 const ENEMIES_PATH := "res://data/enemies.json"
+const STRINGS_CSV_PATH := "res://translations/strings.csv"
 
 const CARD_TYPES: Array[String] = ["attack", "skill", "power", "madness"]
 const CARD_RARITIES: Array[String] = ["common", "uncommon", "rare", "special"]
@@ -24,6 +34,7 @@ var _cards: Dictionary = {}
 var _card_order: Array = []
 var _enemies: Dictionary = {}
 var _enemy_order: Array = []
+var _load_errors: Array = []
 var _loaded := false
 
 
@@ -33,19 +44,22 @@ func _ready() -> void:
 
 func get_card(id: String) -> Dictionary:
 	_load()
-	return _cards.get(id, {})
+	var card: Dictionary = _cards.get(id, {})
+	return card.duplicate(true)
 
 
 func get_enemy(id: String) -> Dictionary:
 	_load()
-	return _enemies.get(id, {})
+	var enemy: Dictionary = _enemies.get(id, {})
+	return enemy.duplicate(true)
 
 
 func all_cards() -> Array:
 	_load()
 	var out: Array = []
 	for id in _card_order:
-		out.append(_cards[id])
+		var card: Dictionary = _cards[id]
+		out.append(card.duplicate(true))
 	return out
 
 
@@ -53,15 +67,30 @@ func all_enemies() -> Array:
 	_load()
 	var out: Array = []
 	for id in _enemy_order:
-		out.append(_enemies[id])
+		var enemy: Dictionary = _enemies[id]
+		out.append(enemy.duplicate(true))
 	return out
 
 
+## Clears all cached state and re-reads cards.json / enemies.json from disk.
+func reload() -> void:
+	_loaded = false
+	_cards.clear()
+	_card_order.clear()
+	_enemies.clear()
+	_enemy_order.clear()
+	_load_errors.clear()
+	_load()
+
+
 ## Validates the loaded card/enemy data plus translation completeness.
+## Includes any load-time errors (malformed entries that were dropped while
+## reading cards.json / enemies.json — nothing is silently discarded).
 ## Returns an array of human-readable error strings; empty == legal.
 func validate() -> Array:
 	_load()
 	var errors: Array = []
+	errors.append_array(_load_errors)
 	_validate_cards(errors)
 	_validate_enemies(errors)
 	_validate_translations(errors)
@@ -77,40 +106,121 @@ func _load() -> void:
 		return
 	_cards.clear()
 	_card_order.clear()
-	for card in _load_json_array(CARDS_PATH):
-		if not (card is Dictionary):
+	_enemies.clear()
+	_enemy_order.clear()
+	_load_errors.clear()
+
+	var raw_cards: Array = _load_json_array(CARDS_PATH, "cards")
+	for i in range(raw_cards.size()):
+		var where := "cards[%d]" % i
+		var entry: Variant = raw_cards[i]
+		if not (entry is Dictionary):
+			_load_errors.append("%s: not a dictionary, dropped" % where)
 			continue
+		var card: Dictionary = entry
 		var id: String = String(card.get("id", ""))
 		if id == "":
+			_load_errors.append("%s: missing or empty id, dropped" % where)
 			continue
+		if not _register_id(_cards, id, where):
+			continue
+		_normalize_card_numbers(card)
 		_cards[id] = card
 		_card_order.append(id)
 
-	_enemies.clear()
-	_enemy_order.clear()
-	for enemy in _load_json_array(ENEMIES_PATH):
-		if not (enemy is Dictionary):
+	var raw_enemies: Array = _load_json_array(ENEMIES_PATH, "enemies")
+	for i in range(raw_enemies.size()):
+		var where := "enemies[%d]" % i
+		var entry: Variant = raw_enemies[i]
+		if not (entry is Dictionary):
+			_load_errors.append("%s: not a dictionary, dropped" % where)
 			continue
+		var enemy: Dictionary = entry
 		var id: String = String(enemy.get("id", ""))
 		if id == "":
+			_load_errors.append("%s: missing or empty id, dropped" % where)
 			continue
+		if not _register_id(_enemies, id, where):
+			continue
+		_normalize_enemy_numbers(enemy)
 		_enemies[id] = enemy
 		_enemy_order.append(id)
 
 	_loaded = true
 
 
-func _load_json_array(path: String) -> Array:
+## Shared duplicate-id guard for both the card and enemy load loops.
+## Records a load error (with the offending index) and refuses registration
+## instead of silently overwriting the first entry with the same id.
+func _register_id(container: Dictionary, id: String, where: String) -> bool:
+	if container.has(id):
+		_load_errors.append("%s: duplicate id '%s', dropped" % [where, id])
+		return false
+	return true
+
+
+func _load_json_array(path: String, label: String) -> Array:
 	if not FileAccess.file_exists(path):
+		_load_errors.append("%s: file not found at %s" % [label, path])
 		return []
+
 	var f := FileAccess.open(path, FileAccess.READ)
 	if f == null:
+		_load_errors.append("%s: failed to open %s (error %d)" % [label, path, FileAccess.get_open_error()])
 		return []
+
 	var text := f.get_as_text()
-	var parsed: Variant = JSON.parse_string(text)
-	if parsed is Array:
-		return parsed
-	return []
+	var json := JSON.new()
+	var parse_err: Error = json.parse(text)
+	if parse_err != OK:
+		_load_errors.append("%s: JSON syntax error in %s at line %d: %s" % [label, path, json.get_error_line(), json.get_error_message()])
+		return []
+
+	var data: Variant = json.data
+	if not (data is Array):
+		_load_errors.append("%s: root of %s must be a JSON array (got %s)" % [label, path, type_string(typeof(data))])
+		return []
+
+	return data
+
+
+## Leaves genuinely fractional values untouched (so validate() can still
+## flag them) but promotes clean integer-valued floats (as produced by
+## JSON.parse, which has no distinct int type) into real GDScript ints.
+static func _normalize_int(v: Variant) -> Variant:
+	if _is_int_value(v):
+		return int(v)
+	return v
+
+
+static func _is_int_value(v: Variant) -> bool:
+	if v is int:
+		return true
+	if v is float:
+		return floor(v) == v
+	return false
+
+
+func _normalize_card_numbers(card: Dictionary) -> void:
+	if card.has("cost"):
+		card["cost"] = _normalize_int(card["cost"])
+	if card.has("san_cost"):
+		card["san_cost"] = _normalize_int(card["san_cost"])
+	var effects: Variant = card.get("effects", null)
+	if effects is Array:
+		for effect in effects:
+			if effect is Dictionary and effect.has("value"):
+				effect["value"] = _normalize_int(effect["value"])
+
+
+func _normalize_enemy_numbers(enemy: Dictionary) -> void:
+	if enemy.has("max_hp"):
+		enemy["max_hp"] = _normalize_int(enemy["max_hp"])
+	var pattern: Variant = enemy.get("intent_pattern", null)
+	if pattern is Array:
+		for intent in pattern:
+			if intent is Dictionary and intent.has("value"):
+				intent["value"] = _normalize_int(intent["value"])
 
 
 # ---------------------------------------------------------------------------
@@ -122,22 +232,17 @@ func _validate_cards(errors: Array) -> void:
 		errors.append("cards: no cards loaded from %s" % CARDS_PATH)
 		return
 
-	var seen_ids := {}
 	for id in _card_order:
 		var card: Dictionary = _cards[id]
 		var where := "card '%s'" % id
 
-		if seen_ids.has(id):
-			errors.append("%s: duplicate id" % where)
-		seen_ids[id] = true
-
-		if not card.has("name_key") or String(card.get("name_key", "")) == "":
+		if String(card.get("name_key", "")) == "":
 			errors.append("%s: missing name_key" % where)
-		if not card.has("desc_key") or String(card.get("desc_key", "")) == "":
+		if String(card.get("desc_key", "")) == "":
 			errors.append("%s: missing desc_key" % where)
 
-		if not (card.get("cost") is int) and not (card.get("cost") is float):
-			errors.append("%s: cost must be numeric" % where)
+		if not _is_int_value(card.get("cost")):
+			errors.append("%s: cost must be an integer value (got %s)" % [where, str(card.get("cost"))])
 
 		var type: String = String(card.get("type", ""))
 		if not CARD_TYPES.has(type):
@@ -148,18 +253,21 @@ func _validate_cards(errors: Array) -> void:
 			errors.append("%s: invalid rarity '%s'" % [where, rarity])
 
 		var san_cost: Variant = card.get("san_cost", 0)
-		if not (san_cost is int) and not (san_cost is float):
-			errors.append("%s: san_cost must be numeric" % where)
+		if not _is_int_value(san_cost):
+			errors.append("%s: san_cost must be an integer value (got %s)" % [where, str(san_cost)])
 
 		var effects: Variant = card.get("effects", null)
 		if not (effects is Array):
 			errors.append("%s: effects must be an array" % where)
 		else:
 			for i in range(effects.size()):
-				_validate_effect(errors, where, i, effects[i])
+				_validate_card_effect(errors, where, i, effects[i])
 
 
-func _validate_effect(errors: Array, where: String, index: int, effect: Variant) -> void:
+## Card effects always require a target (unlike enemy intent steps, which
+## have no target field at all per schema) — a missing key is itself an
+## error, not just an invalid value.
+func _validate_card_effect(errors: Array, where: String, index: int, effect: Variant) -> void:
 	var effect_where := "%s effects[%d]" % [where, index]
 	if not (effect is Dictionary):
 		errors.append("%s: not a dictionary" % effect_where)
@@ -169,11 +277,12 @@ func _validate_effect(errors: Array, where: String, index: int, effect: Variant)
 	if not EFFECT_OPS.has(op):
 		errors.append("%s: invalid op '%s'" % [effect_where, op])
 
-	if not (effect.get("value") is int) and not (effect.get("value") is float):
-		errors.append("%s: value must be numeric" % effect_where)
+	if not _is_int_value(effect.get("value")):
+		errors.append("%s: value must be an integer value (got %s)" % [effect_where, str(effect.get("value"))])
 
-	# target is optional for enemy intents (validated separately), required for cards.
-	if effect.has("target"):
+	if not effect.has("target"):
+		errors.append("%s: missing target" % effect_where)
+	else:
 		var target: String = String(effect.get("target", ""))
 		if not EFFECT_TARGETS.has(target):
 			errors.append("%s: invalid target '%s'" % [effect_where, target])
@@ -184,45 +293,79 @@ func _validate_enemies(errors: Array) -> void:
 		errors.append("enemies: no enemies loaded from %s" % ENEMIES_PATH)
 		return
 
-	var seen_ids := {}
 	for id in _enemy_order:
 		var enemy: Dictionary = _enemies[id]
 		var where := "enemy '%s'" % id
 
-		if seen_ids.has(id):
-			errors.append("%s: duplicate id" % where)
-		seen_ids[id] = true
-
-		if not enemy.has("name_key") or String(enemy.get("name_key", "")) == "":
+		if String(enemy.get("name_key", "")) == "":
 			errors.append("%s: missing name_key" % where)
 
-		if not (enemy.get("max_hp") is int) and not (enemy.get("max_hp") is float):
-			errors.append("%s: max_hp must be numeric" % where)
+		if not _is_int_value(enemy.get("max_hp")):
+			errors.append("%s: max_hp must be an integer value (got %s)" % [where, str(enemy.get("max_hp"))])
 
 		var pattern: Variant = enemy.get("intent_pattern", null)
 		if not (pattern is Array) or pattern.is_empty():
 			errors.append("%s: intent_pattern must be a non-empty array" % where)
 		else:
 			for i in range(pattern.size()):
-				var intent: Variant = pattern[i]
-				var intent_where := "%s intent_pattern[%d]" % [where, i]
-				if not (intent is Dictionary):
-					errors.append("%s: not a dictionary" % intent_where)
-					continue
-				var op: String = String(intent.get("op", ""))
-				if not EFFECT_OPS.has(op):
-					errors.append("%s: invalid op '%s'" % [intent_where, op])
-				if not (intent.get("value") is int) and not (intent.get("value") is float):
-					errors.append("%s: value must be numeric" % intent_where)
+				_validate_intent_step(errors, where, i, pattern[i])
+
+
+## Enemy intent steps are {op, value} only — no target field per schema.
+func _validate_intent_step(errors: Array, where: String, index: int, intent: Variant) -> void:
+	var intent_where := "%s intent_pattern[%d]" % [where, index]
+	if not (intent is Dictionary):
+		errors.append("%s: not a dictionary" % intent_where)
+		return
+
+	var op: String = String(intent.get("op", ""))
+	if not EFFECT_OPS.has(op):
+		errors.append("%s: invalid op '%s'" % [intent_where, op])
+
+	if not _is_int_value(intent.get("value")):
+		errors.append("%s: value must be an integer value (got %s)" % [intent_where, str(intent.get("value"))])
 
 
 # ---------------------------------------------------------------------------
-# Internal: translation completeness (real assembled path — reads the actual
-# translations/strings.csv via TranslationServer, not a hardcoded fixture)
+# Internal: translation completeness
+#
+# strings.csv is the source of truth. We read it directly with FileAccess
+# (not via ResourceLoader / the imported .translation) so a CSV edit is
+# caught the moment the test runner starts — no `--import` step required in
+# between. The compiled .translation (queried through TranslationServer) is
+# only used as a secondary cross-check to catch a *stale* compiled resource
+# (CSV edited, import not re-run) — a mismatch there is reported as an error
+# too, distinct from a key missing from the CSV outright.
 # ---------------------------------------------------------------------------
 
 func _validate_translations(errors: Array) -> void:
-	var keys := {}
+	var keys: Dictionary = _collect_translation_keys()
+	if keys.is_empty():
+		return
+
+	var csv_table: Dictionary = _load_csv_table(errors)
+
+	for key in keys.keys():
+		if key == "":
+			continue
+		for locale in TRANSLATION_LOCALES:
+			var csv_value := ""
+			var found := false
+			if csv_table.has(key) and (csv_table[key] as Dictionary).has(locale):
+				csv_value = String((csv_table[key] as Dictionary)[locale])
+				found = csv_value != "" and csv_value != key
+
+			if not found:
+				errors.append("translation: key '%s' missing or empty in strings.csv for locale '%s'" % [key, locale])
+				continue
+
+			var compiled_value := _resolve_compiled_translation(key, locale)
+			if compiled_value != csv_value:
+				errors.append("translation: key '%s' locale '%s' — compiled .translation ('%s') is stale vs strings.csv ('%s'); rerun --import" % [key, locale, compiled_value, csv_value])
+
+
+func _collect_translation_keys() -> Dictionary:
+	var keys: Dictionary = {}
 	for id in _card_order:
 		var card: Dictionary = _cards[id]
 		if card.has("name_key"):
@@ -233,17 +376,51 @@ func _validate_translations(errors: Array) -> void:
 		var enemy: Dictionary = _enemies[id]
 		if enemy.has("name_key"):
 			keys[String(enemy["name_key"])] = true
+	return keys
 
-	for key in keys.keys():
+
+## Reads translations/strings.csv straight off disk via FileAccess.get_csv_line
+## (handles quoted commas correctly). Returns { key: { locale: value } }.
+func _load_csv_table(errors: Array) -> Dictionary:
+	var table: Dictionary = {}
+
+	if not FileAccess.file_exists(STRINGS_CSV_PATH):
+		errors.append("translations: %s not found" % STRINGS_CSV_PATH)
+		return table
+
+	var f := FileAccess.open(STRINGS_CSV_PATH, FileAccess.READ)
+	if f == null:
+		errors.append("translations: failed to open %s (error %d)" % [STRINGS_CSV_PATH, FileAccess.get_open_error()])
+		return table
+
+	var header: PackedStringArray = f.get_csv_line()
+	var locale_columns: Dictionary = {}
+	for i in range(header.size()):
+		locale_columns[String(header[i])] = i
+
+	for locale in TRANSLATION_LOCALES:
+		if not locale_columns.has(locale):
+			errors.append("translations: strings.csv missing '%s' column" % locale)
+
+	while not f.eof_reached():
+		var row: PackedStringArray = f.get_csv_line()
+		if row.size() == 0:
+			continue
+		var key: String = String(row[0])
 		if key == "":
 			continue
+		var row_data: Dictionary = {}
 		for locale in TRANSLATION_LOCALES:
-			var resolved := _resolve_translation(key, locale)
-			if resolved == "" or resolved == key:
-				errors.append("translation: key '%s' missing or unresolved for locale '%s'" % [key, locale])
+			if locale_columns.has(locale):
+				var col: int = locale_columns[locale]
+				if col < row.size():
+					row_data[locale] = String(row[col])
+		table[key] = row_data
+
+	return table
 
 
-func _resolve_translation(key: String, locale: String) -> String:
+func _resolve_compiled_translation(key: String, locale: String) -> String:
 	var translation := TranslationServer.get_translation_object(locale)
 	if translation == null:
 		return ""
