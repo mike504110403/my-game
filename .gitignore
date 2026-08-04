@@ -1,1 +1,4 @@
+# Godot 4 local editor cache — regenerated automatically, do not commit.
+.godot/
+# Generated image-pipeline output (smoke tests, previews) — final art is committed elsewhere.
 tools/imgen/out/
