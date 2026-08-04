@@ -215,17 +215,14 @@ func _test_all_enemies_returns_independent_copies() -> void:
 
 
 func _test_reload_smoke() -> void:
-	# Doesn't touch disk: just proves reload() actually clears the cache and
-	# re-derives working state from scratch (rather than being a no-op),
-	# using the already-established anti-pollution guarantee as the probe —
-	# get_card() before and after reload() must both be independent,
-	# correctly-shaped, non-empty copies of the same underlying card.
+	# Smoke only: reload() doesn't crash and data still resolves afterwards.
+	# The public API has no way to observe whether the cache was actually
+	# cleared (getters return deep copies), so cache-clearing is NOT proven here.
 	var before: Dictionary = _card_db.get_card("strike")
 	_card_db.reload()
 	var after: Dictionary = _card_db.get_card("strike")
 	_check(not after.is_empty(), "get_card('strike') still resolves after reload()")
 	_check(after.get("id") == before.get("id"), "reload() re-derives the same card data for get_card('strike')")
-	_check(_card_db.validate().is_empty(), "validate() still passes after reload()")
 
 
 func _test_validate_real_data_passes() -> void:

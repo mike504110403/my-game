@@ -35,6 +35,8 @@ const TRANSLATION_LOCALES: Array[String] = ["en", "zh_TW"]
 ## now set text via tr() at runtime). Translation validation must therefore
 ## cover these keys too, not just card/enemy name_key/desc_key — otherwise
 ## deleting a UI row from strings.csv goes completely undetected.
+## Any new tr() key added in a scene script MUST be added here as well,
+## or translation validation will silently not cover it.
 const UI_TRANSLATION_KEYS: Array[String] = [
 	"ui.main_menu.title",
 	"ui.main_menu.start",
@@ -359,9 +361,9 @@ func _validate_translations(errors: Array) -> void:
 	# also swallow "the CSV itself is unreadable".
 	var csv_table: Dictionary = _load_csv_table(errors)
 
+	# _collect_translation_keys() always contains UI_TRANSLATION_KEYS, so the
+	# key set is never empty — no early return needed here.
 	var keys: Dictionary = _collect_translation_keys()
-	if keys.is_empty():
-		return
 
 	for key in keys.keys():
 		if key == "":
