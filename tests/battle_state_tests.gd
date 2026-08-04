@@ -33,6 +33,10 @@ func run(check: Callable) -> void:
 	_test_san_zero_discards_one_card_on_turn_start(check)
 	_test_deck_reshuffles_from_discard_when_empty(check)
 
+	_test_enemy_damage_partial_block_absorption(check)
+	_test_enemy_damage_full_block_absorption(check)
+	_test_enemy_san_damage_reduces_player_san(check)
+
 	_test_status_whitelist_rejects_unknown_name(check)
 
 	_test_integration_victory_within_bounded_rounds(check)
@@ -256,6 +260,54 @@ func _test_deck_reshuffles_from_discard_when_empty(check: Callable) -> void:
 	var drawn: int = battle._draw_cards(3)
 	check.call(drawn == 3, "reshuffle — _draw_cards(3) draws 3 cards after deck empties by pulling from discard (got %d)" % drawn)
 	check.call(battle.discard_count() == 0, "reshuffle — discard pile is emptied into the deck before drawing (discard_count=%d)" % battle.discard_count())
+
+
+# ---------------------------------------------------------------------------
+# Enemy intent execution — "op:damage 先扣玩家 block" is a distinct rule from
+# "block gets set to a value" (op:block) and "block resets at turn start"
+# (mutation b above) — neither of those exercises the actual absorption
+# math in _execute_enemy_intent, so it needs its own seam-level coverage.
+# Both tests below go through setup()/play_card()/end_turn() only; no
+# internal fields are poked to construct the scenario.
+# ---------------------------------------------------------------------------
+
+func _test_enemy_damage_partial_block_absorption(check: Callable) -> void:
+	var battle := BattleState.new()
+	battle.setup("cultist", _new_rng(16))
+	# cultist's first intent (pattern index 0) is damage:6. 'defend' grants
+	# only 5 block — less than the incoming hit — so block absorbs part of
+	# it and the remainder must still land on hp.
+	_force_hand_to_contain(battle, "defend")
+	battle.play_card(_find_hand_index(battle, "defend"))
+	var before_hp: int = battle.player_hp()
+	battle.end_turn()
+	check.call(battle.player_hp() == before_hp - 1, "enemy op:damage — 5 block against a 6-damage hit still lets 1 damage through to player_hp (before=%d after=%d)" % [before_hp, battle.player_hp()])
+
+
+func _test_enemy_damage_full_block_absorption(check: Callable) -> void:
+	var battle := BattleState.new()
+	battle.setup("cultist", _new_rng(17))
+	# 'defend' (5) + 'dodge' (8) = 13 block, comfortably >= cultist's 6
+	# damage — hp must not move at all.
+	_force_hand_to_contain(battle, "defend")
+	battle.play_card(_find_hand_index(battle, "defend"))
+	_force_hand_to_contain(battle, "dodge")
+	battle.play_card(_find_hand_index(battle, "dodge"))
+	var before_hp: int = battle.player_hp()
+	battle.end_turn()
+	check.call(battle.player_hp() == before_hp, "enemy op:damage — 13 block fully absorbs a 6-damage hit, player_hp unchanged (before=%d after=%d)" % [before_hp, battle.player_hp()])
+
+
+func _test_enemy_san_damage_reduces_player_san(check: Callable) -> void:
+	var battle := BattleState.new()
+	battle.setup("shoggoth_spawn", _new_rng(18))
+	# shoggoth_spawn's pattern is [damage:14, san_damage:2]. First end_turn()
+	# consumes the damage step (index 0); the second consumes san_damage
+	# (index 1) — that's the one this test isolates and asserts on.
+	battle.end_turn()
+	var before_san: int = battle.player_san()
+	battle.end_turn()
+	check.call(battle.player_san() == before_san - 2, "enemy op:san_damage — shoggoth_spawn's san_damage:2 intent reduces player_san via end_turn() (before=%d after=%d)" % [before_san, battle.player_san()])
 
 
 # ---------------------------------------------------------------------------
