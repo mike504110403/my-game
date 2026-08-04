@@ -2,8 +2,21 @@ keys,en,zh_TW
 ui.main_menu.title,Sanity Toll,理智的代價
 ui.main_menu.start,Start Run,開始跑本
 ui.main_menu.quit,Quit,離開
-ui.battle.placeholder,Battle Scene (Wave 2),戰鬥場景（Wave 2 施工中）
 ui.battle.back,Back to Menu,返回主選單
+ui.battle.hp,HP %d/%d,生命 %d/%d
+ui.battle.san,SAN %d/%d,理智 %d/%d
+ui.battle.energy,Energy %d/%d,能量 %d/%d
+ui.battle.block,Block %d,格擋 %d
+ui.battle.enemy_hp,Enemy HP %d/%d,敵方生命 %d/%d
+ui.battle.deck_discard,Deck %d / Discard %d,牌庫 %d / 棄牌 %d
+ui.battle.intent_damage,Intent: Attack %d,意圖：攻擊 %d
+ui.battle.intent_san,Intent: Drain %d SAN,意圖：侵蝕 %d 理智
+ui.battle.intent_unknown,Intent: Unknown,意圖：未知
+ui.battle.end_turn,End Turn,結束回合
+ui.battle.victory,Victory!,勝利！
+ui.battle.defeat,Defeat...,敗北……
+ui.battle.card_button,%s (Cost %d),%s（費用 %d）
+ui.battle.setup_failed,Battle setup failed. Please return to the menu.,戰鬥初始化失敗，請返回主選單。
 card.strike.name,Strike,打擊
 card.strike.desc,Deal 6 damage.,造成 6 點傷害。
 card.heavy_blow.name,Heavy Blow,重擊

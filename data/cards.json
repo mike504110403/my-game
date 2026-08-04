@@ -104,7 +104,7 @@
     "rarity": "uncommon",
     "san_cost": 0,
     "effects": [
-      { "op": "apply_status", "value": 1, "target": "self" }
+      { "op": "apply_status", "value": 1, "target": "self", "status": "strength" }
     ]
   },
   {
@@ -164,7 +164,7 @@
     "rarity": "special",
     "san_cost": 0,
     "effects": [
-      { "op": "apply_status", "value": 1, "target": "self" }
+      { "op": "apply_status", "value": 1, "target": "self", "status": "vulnerable" }
     ]
   }
 ]

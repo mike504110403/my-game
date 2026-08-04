@@ -41,8 +41,21 @@ const UI_TRANSLATION_KEYS: Array[String] = [
 	"ui.main_menu.title",
 	"ui.main_menu.start",
 	"ui.main_menu.quit",
-	"ui.battle.placeholder",
 	"ui.battle.back",
+	"ui.battle.hp",
+	"ui.battle.san",
+	"ui.battle.energy",
+	"ui.battle.block",
+	"ui.battle.enemy_hp",
+	"ui.battle.deck_discard",
+	"ui.battle.intent_damage",
+	"ui.battle.intent_san",
+	"ui.battle.intent_unknown",
+	"ui.battle.end_turn",
+	"ui.battle.victory",
+	"ui.battle.defeat",
+	"ui.battle.card_button",
+	"ui.battle.setup_failed",
 ]
 
 var _cards: Dictionary = {}

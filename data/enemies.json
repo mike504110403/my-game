@@ -5,7 +5,7 @@
     "max_hp": 42,
     "intent_pattern": [
       { "op": "damage", "value": 6 },
-      { "op": "apply_status", "value": 1 }
+      { "op": "apply_status", "value": 1, "status": "strength" }
     ]
   },
   {

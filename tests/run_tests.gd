@@ -40,6 +40,9 @@ func _initialize() -> void:
 	_test_reload_smoke()
 	_test_validate_real_data_passes()
 
+	var battle_tests = load("res://tests/battle_state_tests.gd").new()
+	battle_tests.run(Callable(self, "_check"))
+
 	if _failures.is_empty():
 		print("ALL TESTS PASSED")
 		quit(0)
