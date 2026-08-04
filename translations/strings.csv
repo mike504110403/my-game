@@ -32,7 +32,7 @@ card.heavy_blow.desc,Deal 10 damage.,造成 10 點傷害。
 card.cleave.name,Cleave,橫掃
 card.cleave.desc,Deal 5 damage to all enemies.,對所有敵人造成 5 點傷害。
 card.rite_of_blood.name,Rite of Blood,血之儀式
-card.rite_of_blood.desc,Deal 14 damage. Costs 1 Sanity.,造成 14 點傷害。消耗 1 點理智。
+card.rite_of_blood.desc,Deal 9 damage. Costs 1 Sanity.,造成 9 點傷害。消耗 1 點理智。
 card.defend.name,Defend,防禦
 card.defend.desc,Gain 5 Block.,獲得 5 點格擋。
 card.dodge.name,Dodge,閃避
@@ -46,7 +46,7 @@ card.iron_will.desc,Gain a persistent shield.,獲得持續護盾。
 card.focused_mind.name,Focused Mind,專注心靈
 card.focused_mind.desc,Gain 1 Energy.,獲得 1 點能量。
 card.eldritch_pact.name,Eldritch Pact,魔怪契約
-card.eldritch_pact.desc,Gain 2 Energy. Costs 3 Sanity.,獲得 2 點能量。消耗 3 點理智。
+card.eldritch_pact.desc,Gain 2 Energy. Costs 2 Sanity.,獲得 2 點能量。消耗 2 點理智。
 card.gibbering_fear.name,Gibbering Fear,囈語恐懼
 card.gibbering_fear.desc,Lose 3 Sanity.,損失 3 點理智。
 card.paranoid_delusion.name,Paranoid Delusion,妄想錯覺

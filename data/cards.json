@@ -46,7 +46,7 @@
     "rarity": "rare",
     "san_cost": 1,
     "effects": [
-      { "op": "damage", "value": 14, "target": "enemy" }
+      { "op": "damage", "value": 9, "target": "enemy" }
     ]
   },
   {
@@ -287,10 +287,10 @@
     "id": "eldritch_pact",
     "name_key": "card.eldritch_pact.name",
     "desc_key": "card.eldritch_pact.desc",
-    "cost": 2,
+    "cost": 1,
     "type": "power",
     "rarity": "rare",
-    "san_cost": 3,
+    "san_cost": 2,
     "effects": [
       { "op": "energy", "value": 2, "target": "self" }
     ]

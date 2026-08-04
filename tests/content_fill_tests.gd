@@ -151,6 +151,19 @@ func _test_all_enemies_fightable(check: Callable) -> void:
 
 # ---------------------------------------------------------------------------
 # Composition assertions (Wave 4a acceptance criteria #5).
+#
+# Dominance ruling (Wave 4a fix round, 2026-08-05): a strict-dominance rescan
+# of the full 32-card pool (same type, cost<=, san_cost<=, every effect
+# dimension >=, at least one strictly >) turned up 3 residual pairs after
+# rite_of_blood/eldritch_pact were brought back into their power bands.
+# Mike reviewed and accepted all 3 as intentional, not bugs — do NOT "fix"
+# them if a future rescan flags them again:
+#   - dodge > defend, harpoon_strike > heavy_blow: a common card dominating
+#     its starter-deck counterpart is by design — starters exist to be
+#     replaced as the run's reward pool offers better options.
+#   - creeping_dread > eldritch_whispers: both are madness (punishment)
+#     cards the player can never choose to draw — dominance among cards with
+#     no player choice carries no strategic pressure.
 # ---------------------------------------------------------------------------
 
 func _test_card_pool_composition(check: Callable) -> void:
