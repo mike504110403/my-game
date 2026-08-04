@@ -30,6 +30,19 @@ const EFFECT_OPS: Array[String] = ["damage", "block", "draw", "energy", "san_dam
 const EFFECT_TARGETS: Array[String] = ["enemy", "self", "all_enemies"]
 const TRANSLATION_LOCALES: Array[String] = ["en", "zh_TW"]
 
+## strings.csv became the sole source of truth for player-visible UI text
+## once the scenes stopped hardcoding literals (main_menu.tscn / battle.tscn
+## now set text via tr() at runtime). Translation validation must therefore
+## cover these keys too, not just card/enemy name_key/desc_key — otherwise
+## deleting a UI row from strings.csv goes completely undetected.
+const UI_TRANSLATION_KEYS: Array[String] = [
+	"ui.main_menu.title",
+	"ui.main_menu.start",
+	"ui.main_menu.quit",
+	"ui.battle.placeholder",
+	"ui.battle.back",
+]
+
 var _cards: Dictionary = {}
 var _card_order: Array = []
 var _enemies: Dictionary = {}
@@ -122,7 +135,7 @@ func _load() -> void:
 		if id == "":
 			_load_errors.append("%s: missing or empty id, dropped" % where)
 			continue
-		if not _register_id(_cards, id, where):
+		if _reject_duplicate_id(_cards, id, where):
 			continue
 		_normalize_card_numbers(card)
 		_cards[id] = card
@@ -140,7 +153,7 @@ func _load() -> void:
 		if id == "":
 			_load_errors.append("%s: missing or empty id, dropped" % where)
 			continue
-		if not _register_id(_enemies, id, where):
+		if _reject_duplicate_id(_enemies, id, where):
 			continue
 		_normalize_enemy_numbers(enemy)
 		_enemies[id] = enemy
@@ -150,13 +163,14 @@ func _load() -> void:
 
 
 ## Shared duplicate-id guard for both the card and enemy load loops.
-## Records a load error (with the offending index) and refuses registration
+## Returns true (and records a load error with the offending index) when id
+## already exists in container — the caller must then skip registering it,
 ## instead of silently overwriting the first entry with the same id.
-func _register_id(container: Dictionary, id: String, where: String) -> bool:
+func _reject_duplicate_id(container: Dictionary, id: String, where: String) -> bool:
 	if container.has(id):
 		_load_errors.append("%s: duplicate id '%s', dropped" % [where, id])
-		return false
-	return true
+		return true
+	return false
 
 
 func _load_json_array(path: String, label: String) -> Array:
@@ -257,8 +271,8 @@ func _validate_cards(errors: Array) -> void:
 			errors.append("%s: san_cost must be an integer value (got %s)" % [where, str(san_cost)])
 
 		var effects: Variant = card.get("effects", null)
-		if not (effects is Array):
-			errors.append("%s: effects must be an array" % where)
+		if not (effects is Array) or effects.is_empty():
+			errors.append("%s: effects must be a non-empty array" % where)
 		else:
 			for i in range(effects.size()):
 				_validate_card_effect(errors, where, i, effects[i])
@@ -339,11 +353,15 @@ func _validate_intent_step(errors: Array, where: String, index: int, intent: Var
 # ---------------------------------------------------------------------------
 
 func _validate_translations(errors: Array) -> void:
+	# Always read the CSV first (even if there happen to be no keys to check
+	# yet) so a broken/missing strings.csv is never masked by an early
+	# return — a vacuously-true "no keys, nothing to check" path must not
+	# also swallow "the CSV itself is unreadable".
+	var csv_table: Dictionary = _load_csv_table(errors)
+
 	var keys: Dictionary = _collect_translation_keys()
 	if keys.is_empty():
 		return
-
-	var csv_table: Dictionary = _load_csv_table(errors)
 
 	for key in keys.keys():
 		if key == "":
@@ -366,6 +384,8 @@ func _validate_translations(errors: Array) -> void:
 
 func _collect_translation_keys() -> Dictionary:
 	var keys: Dictionary = {}
+	for ui_key in UI_TRANSLATION_KEYS:
+		keys[ui_key] = true
 	for id in _card_order:
 		var card: Dictionary = _cards[id]
 		if card.has("name_key"):

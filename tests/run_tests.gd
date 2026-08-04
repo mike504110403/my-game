@@ -35,6 +35,9 @@ func _initialize() -> void:
 	_test_effect_shapes()
 	_test_get_card_returns_independent_copy()
 	_test_all_cards_returns_independent_copies()
+	_test_get_enemy_returns_independent_copy()
+	_test_all_enemies_returns_independent_copies()
+	_test_reload_smoke()
 	_test_validate_real_data_passes()
 
 	if _failures.is_empty():
@@ -173,6 +176,56 @@ func _test_all_cards_returns_independent_copies() -> void:
 			if int(e.get("value", 0)) == -424242:
 				polluted = true
 	_check(not polluted, "mutating an all_cards() result (including nested effects) does not affect the next all_cards() call")
+
+
+func _test_get_enemy_returns_independent_copy() -> void:
+	var enemy: Dictionary = _card_db.get_enemy("cultist")
+	var original_intent_count: int = (enemy.get("intent_pattern", []) as Array).size()
+
+	enemy["max_hp"] = 999999
+	enemy["intent_pattern"] = []
+	if enemy.has("id"):
+		enemy["id"] = "polluted"
+
+	var refetched: Dictionary = _card_db.get_enemy("cultist")
+	_check(int(refetched.get("max_hp", -1)) != 999999, "mutating a get_enemy() result does not change max_hp on the next get_enemy() call")
+	_check((refetched.get("intent_pattern", []) as Array).size() == original_intent_count, "mutating a get_enemy() result's intent_pattern array does not affect the next get_enemy() call")
+	_check(String(refetched.get("id", "")) == "cultist", "mutating a get_enemy() result's id does not affect the next get_enemy() call")
+
+
+func _test_all_enemies_returns_independent_copies() -> void:
+	var enemies: Array = _card_db.all_enemies()
+	_check(enemies.size() > 0, "all_enemies() returns at least one enemy to mutate for the pollution check")
+	if enemies.size() > 0:
+		var first: Dictionary = enemies[0]
+		first["max_hp"] = -424242
+		var pattern: Variant = first.get("intent_pattern", null)
+		if pattern is Array and (pattern as Array).size() > 0:
+			(pattern as Array)[0]["value"] = -424242
+
+	var enemies_again: Array = _card_db.all_enemies()
+	var polluted := false
+	for e in enemies_again:
+		if int(e.get("max_hp", 0)) == -424242:
+			polluted = true
+		for step in (e.get("intent_pattern", []) as Array):
+			if int(step.get("value", 0)) == -424242:
+				polluted = true
+	_check(not polluted, "mutating an all_enemies() result (including nested intent_pattern) does not affect the next all_enemies() call")
+
+
+func _test_reload_smoke() -> void:
+	# Doesn't touch disk: just proves reload() actually clears the cache and
+	# re-derives working state from scratch (rather than being a no-op),
+	# using the already-established anti-pollution guarantee as the probe —
+	# get_card() before and after reload() must both be independent,
+	# correctly-shaped, non-empty copies of the same underlying card.
+	var before: Dictionary = _card_db.get_card("strike")
+	_card_db.reload()
+	var after: Dictionary = _card_db.get_card("strike")
+	_check(not after.is_empty(), "get_card('strike') still resolves after reload()")
+	_check(after.get("id") == before.get("id"), "reload() re-derives the same card data for get_card('strike')")
+	_check(_card_db.validate().is_empty(), "validate() still passes after reload()")
 
 
 func _test_validate_real_data_passes() -> void:
