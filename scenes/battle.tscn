@@ -20,6 +20,10 @@ offset_top = 16.0
 offset_right = -16.0
 offset_bottom = -16.0
 
+[node name="RunProgressLabel" type="Label" parent="Layout"]
+layout_mode = 2
+text = ""
+
 [node name="PlayerRow" type="HBoxContainer" parent="Layout"]
 layout_mode = 2
 

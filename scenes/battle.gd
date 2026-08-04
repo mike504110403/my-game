@@ -1,11 +1,16 @@
 extends Control
-## Battle scene (Wave 2) — thin UI over src/battle/battle_state.gd.
-## All game rules live in BattleState; this script only renders its state
-## and forwards button presses into play_card()/end_turn(). All player-
-## visible strings go through tr(key); no hardcoded literals.
+## Battle scene (Wave 3) — thin UI over src/battle/battle_state.gd, driven
+## by the current run (RunState.active). All game rules live in
+## BattleState/RunState; this script only renders state, forwards button
+## presses, and — once the battle is decided — settles it through RunState
+## and transitions to the reward or settlement scene. All player-visible
+## strings go through tr(key); no hardcoded literals.
 
 const BattleState := preload("res://src/battle/battle_state.gd")
+const RunState := preload("res://src/run/run_state.gd")
+const RewardScreen := preload("res://scenes/reward.gd")
 
+@onready var _progress_label: Label = $Layout/RunProgressLabel
 @onready var _hp_label: Label = $Layout/PlayerRow/HPLabel
 @onready var _san_label: Label = $Layout/PlayerRow/SANLabel
 @onready var _energy_label: Label = $Layout/PlayerRow/EnergyLabel
@@ -19,33 +24,32 @@ const BattleState := preload("res://src/battle/battle_state.gd")
 @onready var _back_button: Button = $Layout/BackButton
 
 var _battle: BattleState
-var _enemy_id := ""
+var _run: RunState
 var _enemy_max_hp := 0
 var _setup_failed := false
 var _setup_errors: Array = []
+var _settled := false
 
 
 func _ready() -> void:
-	_battle = BattleState.new()
+	_run = RunState.active
 
-	var rng := RandomNumberGenerator.new()
-	rng.randomize()
-
-	var enemies: Array = CardDB.all_enemies()
-	if not enemies.is_empty():
-		_enemy_id = String(enemies[rng.randi_range(0, enemies.size() - 1)].get("id", ""))
-
-	var errors: Array = _battle.setup(_enemy_id, rng)
-	if not errors.is_empty():
-		push_error("BattleState.setup() failed: %s" % str(errors))
+	if _run == null:
 		_setup_failed = true
-		_setup_errors = errors
+		_setup_errors = ["RunState.active not set — start a run from the main menu"]
 	else:
-		# Cache max_hp once — _refresh() runs every button press and has no
-		# reason to round-trip through CardDB on each call for a value that
-		# never changes during a battle.
-		var enemy_data: Dictionary = CardDB.get_enemy(_enemy_id)
-		_enemy_max_hp = int(enemy_data.get("max_hp", 0))
+		var battle := _run.begin_battle()
+		if battle == null:
+			_setup_failed = true
+			_setup_errors = _run.last_errors()
+		else:
+			_battle = battle
+			var enemy_data: Dictionary = CardDB.get_enemy(_run.current_enemy_id())
+			_enemy_max_hp = int(enemy_data.get("max_hp", 0))
+			_progress_label.text = tr("ui.battle.run_progress") % [_run.encounter_index(), _run.total_encounters()]
+
+	if _setup_failed:
+		push_error("Battle setup failed: %s" % str(_setup_errors))
 
 	_end_turn_button.text = tr("ui.battle.end_turn")
 	_back_button.text = tr("ui.battle.back")
@@ -58,6 +62,7 @@ func _on_end_turn_pressed() -> void:
 
 
 func _on_back_pressed() -> void:
+	RunState.active = null
 	get_tree().change_scene_to_file("res://scenes/main_menu.tscn")
 
 
@@ -76,7 +81,7 @@ func _refresh() -> void:
 		_back_button.visible = true
 		return
 
-	_hp_label.text = tr("ui.battle.hp") % [_battle.player_hp(), BattleState.PLAYER_MAX_HP]
+	_hp_label.text = tr("ui.battle.hp") % [_battle.player_hp(), _battle.player_max_hp()]
 	_san_label.text = tr("ui.battle.san") % [_battle.player_san(), BattleState.PLAYER_MAX_SAN]
 	_energy_label.text = tr("ui.battle.energy") % [_battle.energy(), BattleState.PLAYER_MAX_ENERGY]
 	_block_label.text = tr("ui.battle.block") % _battle.player_block()
@@ -92,9 +97,40 @@ func _refresh() -> void:
 	_end_turn_button.visible = not over
 	_hand_container.visible = not over
 	_outcome_label.visible = over
-	_back_button.visible = over
 	if over:
 		_outcome_label.text = tr("ui.battle.victory") if _battle.outcome() == BattleState.OUTCOME_VICTORY else tr("ui.battle.defeat")
+		# settle_battle() must run exactly once per decided battle — _refresh()
+		# is called from both play_card() and end_turn() handlers, and a
+		# lethal card play followed immediately by _refresh() must not race a
+		# second call before the scene transition takes effect.
+		if not _settled:
+			_settled = true
+			_handle_battle_over()
+
+
+## Writes this battle's result back into the run and moves on: to the
+## settlement scene if the run itself is decided (any defeat, or a boss
+## victory), otherwise to the reward scene for this encounter's 3 reward
+## slots (handed off via RewardScreen's static fields — see reward.gd).
+func _handle_battle_over() -> void:
+	var settle: Dictionary = _run.settle_battle(_battle)
+	if not settle.get("ok", false):
+		# Defensive: _settled already guards against calling this twice for
+		# the same battle, so this should be unreachable — but if RunState
+		# ever refuses (state-machine mismatch), fall back to the setup-failed
+		# UI (generic message + back button) so the player is never stuck on
+		# a screen with no exit.
+		push_error("settle_battle() failed: %s" % str(settle.get("reason", "")))
+		_setup_failed = true
+		_refresh()
+		return
+	if _run.run_outcome() != RunState.OUTCOME_ONGOING:
+		get_tree().change_scene_to_file("res://scenes/settlement.tscn")
+		return
+
+	RewardScreen.pending_rewards = settle.get("rewards", [])
+	RewardScreen.pending_relic_granted = String(settle.get("relic_granted", ""))
+	get_tree().change_scene_to_file("res://scenes/reward.tscn")
 
 
 func _intent_text(intent: Dictionary) -> String:
@@ -107,6 +143,10 @@ func _intent_text(intent: Dictionary) -> String:
 			return tr("ui.battle.intent_damage") % value
 		BattleState.OP_SAN_DAMAGE:
 			return tr("ui.battle.intent_san") % value
+		BattleState.OP_BLOCK:
+			return tr("ui.battle.intent_block") % value
+		BattleState.OP_APPLY_STATUS:
+			return tr("ui.battle.intent_buff") % value
 		_:
 			return tr("ui.battle.intent_unknown")
 

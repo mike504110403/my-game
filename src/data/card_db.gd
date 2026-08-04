@@ -1,11 +1,13 @@
 extends Node
-## CardDB — data-driven card/enemy registry, loaded from JSON on _ready.
+## CardDB — data-driven card/enemy/relic registry, loaded from JSON on _ready.
 ##
-## Public API (the seam Wave 2 and tests depend on):
+## Public API (the seam Wave 2/3 and tests depend on):
 ##   get_card(id) -> Dictionary        (deep copy; safe to mutate)
 ##   get_enemy(id) -> Dictionary       (deep copy; safe to mutate)
+##   get_relic(id) -> Dictionary       (deep copy; safe to mutate)
 ##   all_cards() -> Array              (deep copies; safe to mutate)
 ##   all_enemies() -> Array            (deep copies; safe to mutate)
+##   all_relics() -> Array             (deep copies; safe to mutate)
 ##   validate() -> Array[String]       (empty array == data is legal)
 ##   reload() -> void                  (clears cache, re-reads from disk)
 ##
@@ -22,12 +24,14 @@ extends Node
 
 const CARDS_PATH := "res://data/cards.json"
 const ENEMIES_PATH := "res://data/enemies.json"
+const RELICS_PATH := "res://data/relics.json"
 const STRINGS_CSV_PATH := "res://translations/strings.csv"
 
 const CARD_TYPES: Array[String] = ["attack", "skill", "power", "madness"]
 const CARD_RARITIES: Array[String] = ["common", "uncommon", "rare", "special"]
 const EFFECT_OPS: Array[String] = ["damage", "block", "draw", "energy", "san_damage", "heal", "apply_status"]
 const EFFECT_TARGETS: Array[String] = ["enemy", "self", "all_enemies"]
+const RELIC_EFFECT_OPS: Array[String] = ["max_hp", "start_strength", "san_after_battle", "first_turn_energy"]
 const TRANSLATION_LOCALES: Array[String] = ["en", "zh_TW"]
 
 ## strings.csv became the sole source of truth for player-visible UI text
@@ -50,18 +54,28 @@ const UI_TRANSLATION_KEYS: Array[String] = [
 	"ui.battle.deck_discard",
 	"ui.battle.intent_damage",
 	"ui.battle.intent_san",
+	"ui.battle.intent_block",
+	"ui.battle.intent_buff",
 	"ui.battle.intent_unknown",
 	"ui.battle.end_turn",
 	"ui.battle.victory",
 	"ui.battle.defeat",
 	"ui.battle.card_button",
 	"ui.battle.setup_failed",
+	"ui.battle.run_progress",
+	"ui.reward.title",
+	"ui.reward.skip",
+	"ui.reward.relic_granted",
+	"ui.settlement.victory",
+	"ui.settlement.defeat",
 ]
 
 var _cards: Dictionary = {}
 var _card_order: Array = []
 var _enemies: Dictionary = {}
 var _enemy_order: Array = []
+var _relics: Dictionary = {}
+var _relic_order: Array = []
 var _load_errors: Array = []
 var _loaded := false
 
@@ -100,27 +114,46 @@ func all_enemies() -> Array:
 	return out
 
 
-## Clears all cached state and re-reads cards.json / enemies.json from disk.
+func get_relic(id: String) -> Dictionary:
+	_load()
+	var relic: Dictionary = _relics.get(id, {})
+	return relic.duplicate(true)
+
+
+func all_relics() -> Array:
+	_load()
+	var out: Array = []
+	for id in _relic_order:
+		var relic: Dictionary = _relics[id]
+		out.append(relic.duplicate(true))
+	return out
+
+
+## Clears all cached state and re-reads cards.json / enemies.json / relics.json from disk.
 func reload() -> void:
 	_loaded = false
 	_cards.clear()
 	_card_order.clear()
 	_enemies.clear()
 	_enemy_order.clear()
+	_relics.clear()
+	_relic_order.clear()
 	_load_errors.clear()
 	_load()
 
 
-## Validates the loaded card/enemy data plus translation completeness.
+## Validates the loaded card/enemy/relic data plus translation completeness.
 ## Includes any load-time errors (malformed entries that were dropped while
-## reading cards.json / enemies.json — nothing is silently discarded).
-## Returns an array of human-readable error strings; empty == legal.
+## reading cards.json / enemies.json / relics.json — nothing is silently
+## discarded). Returns an array of human-readable error strings; empty ==
+## legal.
 func validate() -> Array:
 	_load()
 	var errors: Array = []
 	errors.append_array(_load_errors)
 	_validate_cards(errors)
 	_validate_enemies(errors)
+	_validate_relics(errors)
 	_validate_translations(errors)
 	return errors
 
@@ -136,6 +169,8 @@ func _load() -> void:
 	_card_order.clear()
 	_enemies.clear()
 	_enemy_order.clear()
+	_relics.clear()
+	_relic_order.clear()
 	_load_errors.clear()
 
 	var raw_cards: Array = _load_json_array(CARDS_PATH, "cards")
@@ -173,6 +208,24 @@ func _load() -> void:
 		_normalize_enemy_numbers(enemy)
 		_enemies[id] = enemy
 		_enemy_order.append(id)
+
+	var raw_relics: Array = _load_json_array(RELICS_PATH, "relics")
+	for i in range(raw_relics.size()):
+		var where := "relics[%d]" % i
+		var entry: Variant = raw_relics[i]
+		if not (entry is Dictionary):
+			_load_errors.append("%s: not a dictionary, dropped" % where)
+			continue
+		var relic: Dictionary = entry
+		var id: String = String(relic.get("id", ""))
+		if id == "":
+			_load_errors.append("%s: missing or empty id, dropped" % where)
+			continue
+		if _reject_duplicate_id(_relics, id, where):
+			continue
+		_normalize_relic_numbers(relic)
+		_relics[id] = relic
+		_relic_order.append(id)
 
 	_loaded = true
 
@@ -250,6 +303,12 @@ func _normalize_enemy_numbers(enemy: Dictionary) -> void:
 		for intent in pattern:
 			if intent is Dictionary and intent.has("value"):
 				intent["value"] = _normalize_int(intent["value"])
+
+
+func _normalize_relic_numbers(relic: Dictionary) -> void:
+	var effect: Variant = relic.get("effect", null)
+	if effect is Dictionary and (effect as Dictionary).has("value"):
+		(effect as Dictionary)["value"] = _normalize_int((effect as Dictionary)["value"])
 
 
 # ---------------------------------------------------------------------------
@@ -355,6 +414,33 @@ func _validate_intent_step(errors: Array, where: String, index: int, intent: Var
 		errors.append("%s: value must be an integer value (got %s)" % [intent_where, str(intent.get("value"))])
 
 
+func _validate_relics(errors: Array) -> void:
+	if _relic_order.is_empty():
+		errors.append("relics: no relics loaded from %s" % RELICS_PATH)
+		return
+
+	for id in _relic_order:
+		var relic: Dictionary = _relics[id]
+		var where := "relic '%s'" % id
+
+		if String(relic.get("name_key", "")) == "":
+			errors.append("%s: missing name_key" % where)
+		if String(relic.get("desc_key", "")) == "":
+			errors.append("%s: missing desc_key" % where)
+
+		var effect: Variant = relic.get("effect", null)
+		if not (effect is Dictionary):
+			errors.append("%s: effect must be a dictionary" % where)
+			continue
+
+		var op: String = String((effect as Dictionary).get("op", ""))
+		if not RELIC_EFFECT_OPS.has(op):
+			errors.append("%s effect: invalid op '%s'" % [where, op])
+
+		if not _is_int_value((effect as Dictionary).get("value")):
+			errors.append("%s effect: value must be an integer value (got %s)" % [where, str((effect as Dictionary).get("value"))])
+
+
 # ---------------------------------------------------------------------------
 # Internal: translation completeness
 #
@@ -411,6 +497,12 @@ func _collect_translation_keys() -> Dictionary:
 		var enemy: Dictionary = _enemies[id]
 		if enemy.has("name_key"):
 			keys[String(enemy["name_key"])] = true
+	for id in _relic_order:
+		var relic: Dictionary = _relics[id]
+		if relic.has("name_key"):
+			keys[String(relic["name_key"])] = true
+		if relic.has("desc_key"):
+			keys[String(relic["desc_key"])] = true
 	return keys
 
 

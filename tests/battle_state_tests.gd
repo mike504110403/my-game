@@ -44,6 +44,21 @@ func run(check: Callable) -> void:
 	_test_self_damage_absorbed_by_block(check)
 	_test_end_turn_discards_entire_hand(check)
 
+	_test_enemy_block_intent_absorbs_player_damage(check)
+	_test_enemy_block_resets_before_next_enemy_action(check)
+	_test_enemy_apply_status_strength_boosts_next_attack(check)
+
+	_test_config_unknown_key_rejected(check)
+	_test_config_first_turn_bonus_energy_applies_once(check)
+	_test_config_deck_non_array_rejected(check)
+	_test_config_deck_empty_array_rejected(check)
+	_test_config_max_hp_not_positive_rejected(check)
+	_test_config_start_hp_not_positive_rejected(check)
+	_test_config_start_hp_exceeds_max_hp_rejected(check)
+	_test_config_start_san_negative_rejected(check)
+	_test_config_start_strength_negative_rejected(check)
+	_test_config_first_turn_bonus_energy_negative_rejected(check)
+
 	_test_integration_victory_within_bounded_rounds(check)
 	_test_integration_defeat_within_bounded_rounds(check)
 
@@ -178,7 +193,7 @@ func _test_op_san_damage_reduces_san(check: Callable) -> void:
 func _test_op_heal_caps_at_max_hp(check: Callable) -> void:
 	var battle := BattleState.new()
 	battle.setup("cultist", _new_rng(8))
-	battle._player_hp = 60
+	battle._player.hp = 60
 	battle._execute_player_effect({"op": "heal", "value": 25, "target": "self"})
 	check.call(battle.player_hp() == BattleState.PLAYER_MAX_HP, "op:heal — healing past max_hp clamps to PLAYER_MAX_HP (got %d)" % battle.player_hp())
 
@@ -395,16 +410,135 @@ func _test_end_turn_discards_entire_hand(check: Callable) -> void:
 
 	battle.end_turn()
 
-	var hand_ids_after: Array = []
-	for card in battle.hand():
-		hand_ids_after.append(String(card.get("id", "")))
-
-	var leaked := false
-	for id in hand_ids_before:
-		if hand_ids_after.has(id):
-			leaked = true
-	check.call(not leaked, "end_turn() discards the entire old hand — none of its card ids survive into the new hand (before=%s after=%s)" % [str(hand_ids_before), str(hand_ids_after)])
+	# Only the discard-increment assertion is kept here (not "none of the
+	# before-ids survive into the new hand"): once decks can contain
+	# duplicate card ids (Wave 3 reward cards), a duplicate id can
+	# legitimately be drawn back into the new hand by chance without the
+	# old hand actually surviving, which would make that assertion flaky.
 	check.call(battle.discard_count() >= discard_before + hand_ids_before.size(), "end_turn() moves the whole old hand into discard (discard_before=%d hand_size=%d discard_after=%d)" % [discard_before, hand_ids_before.size(), battle.discard_count()])
+
+
+# ---------------------------------------------------------------------------
+# Enemy intent — new ops added in Phase 0 (block, apply_status). Both go
+# through setup()/end_turn()/play_card() only; no internal fields are poked.
+# ---------------------------------------------------------------------------
+
+func _test_enemy_block_intent_absorbs_player_damage(check: Callable) -> void:
+	var battle := BattleState.new()
+	battle.setup("deep_one", _new_rng(30))
+	# deep_one's pattern is [damage:9, damage:9, block:8]. Three end_turn()
+	# calls cycle through both damage steps and land on the block step,
+	# giving the enemy 8 block against the player's very next attack.
+	battle.end_turn()
+	battle.end_turn()
+	battle.end_turn()
+	_force_hand_to_contain(battle, "strike")
+	var before_hp: int = battle.enemy_hp()
+	battle.play_card(_find_hand_index(battle, "strike"))
+	check.call(battle.enemy_hp() == before_hp, "enemy op:block — deep_one's block:8 intent fully absorbs a 6-damage 'strike', enemy_hp unchanged (before=%d after=%d)" % [before_hp, battle.enemy_hp()])
+
+
+func _test_enemy_block_resets_before_next_enemy_action(check: Callable) -> void:
+	var battle := BattleState.new()
+	battle.setup("deep_one", _new_rng(32))
+	battle.end_turn() # damage:9 (pattern index 0 -> 1)
+	battle.end_turn() # damage:9 (index 1 -> 2)
+	battle.end_turn() # block:8 (index 2 -> 0), enemy now has 8 block
+	battle.end_turn() # damage:9 (index 0 -> 1) — must reset block to 0 first
+	_force_hand_to_contain(battle, "strike")
+	var before_hp: int = battle.enemy_hp()
+	battle.play_card(_find_hand_index(battle, "strike"))
+	check.call(battle.enemy_hp() == before_hp - 6, "enemy op:block — enemy block resets to 0 at the start of its next action, so a stale block:8 no longer protects it against a fresh 6-damage 'strike' (before=%d after=%d)" % [before_hp, battle.enemy_hp()])
+
+
+func _test_enemy_apply_status_strength_boosts_next_attack(check: Callable) -> void:
+	var battle := BattleState.new()
+	battle.setup("cultist", _new_rng(31))
+	# cultist's pattern is [damage:6, apply_status(strength,+1)]. The status
+	# step has no target field — it always buffs the enemy itself, not the
+	# player. First end_turn() consumes the damage step; second consumes the
+	# status step (no hp change); third re-consumes damage, now boosted.
+	battle.end_turn()
+	battle.end_turn()
+	var before_hp: int = battle.player_hp()
+	battle.end_turn()
+	check.call(battle.player_hp() == before_hp - 7, "enemy op:apply_status — cultist's self-strength buff makes its next damage:6 hit deal 6+1=7 (before=%d after=%d)" % [before_hp, battle.player_hp()])
+
+
+# ---------------------------------------------------------------------------
+# setup() config Dictionary (Wave 3) — deck/start_hp/start_san/
+# start_strength/max_hp/first_turn_bonus_energy are exercised end-to-end via
+# RunState (tests/run_state_tests.gd); the two below cover config's own
+# input-validation and turn-scoping rules directly at the BattleState level.
+# ---------------------------------------------------------------------------
+
+func _test_config_unknown_key_rejected(check: Callable) -> void:
+	var battle := BattleState.new()
+	var errors: Array = battle.setup("cultist", _new_rng(39), {"not_a_real_key": 1})
+	check.call(not errors.is_empty(), "setup() with an unknown config key returns a non-empty error list")
+
+
+func _test_config_first_turn_bonus_energy_applies_once(check: Callable) -> void:
+	var battle := BattleState.new()
+	var errors: Array = battle.setup("cultist", _new_rng(40), {"first_turn_bonus_energy": 2})
+	check.call(errors.is_empty(), "setup() with first_turn_bonus_energy config succeeds (got: %s)" % str(errors))
+	check.call(battle.energy() == BattleState.PLAYER_MAX_ENERGY + 2, "config.first_turn_bonus_energy — energy() on turn 1 is PLAYER_MAX_ENERGY+2 (got %d)" % battle.energy())
+	battle.end_turn()
+	check.call(battle.energy() == BattleState.PLAYER_MAX_ENERGY, "config.first_turn_bonus_energy — bonus does not persist into turn 2 (got %d)" % battle.energy())
+
+
+## MINOR fix 5: setup()'s config values get the same trust-boundary
+## treatment as its unknown-key check — a malformed value from a caller
+## (RunState, or a test) must be a reported setup error, never a silent
+## fallback to Wave 2 defaults. A silently-accepted empty/non-Array deck in
+## particular would leave the player with zero cards to play — this must
+## never happen quietly.
+func _test_config_deck_non_array_rejected(check: Callable) -> void:
+	var battle := BattleState.new()
+	var errors: Array = battle.setup("cultist", _new_rng(41), {"deck": "not_an_array"})
+	check.call(not errors.is_empty(), "setup() with a non-Array 'deck' config returns a non-empty error list")
+
+
+func _test_config_deck_empty_array_rejected(check: Callable) -> void:
+	var battle := BattleState.new()
+	var errors: Array = battle.setup("cultist", _new_rng(42), {"deck": []})
+	check.call(not errors.is_empty(), "setup() with an empty 'deck' array returns a non-empty error list (must not silently fall back to the default deck)")
+
+
+func _test_config_max_hp_not_positive_rejected(check: Callable) -> void:
+	var battle := BattleState.new()
+	var errors: Array = battle.setup("cultist", _new_rng(43), {"max_hp": 0})
+	check.call(not errors.is_empty(), "setup() with max_hp <= 0 returns a non-empty error list")
+
+
+func _test_config_start_hp_not_positive_rejected(check: Callable) -> void:
+	var battle := BattleState.new()
+	var errors: Array = battle.setup("cultist", _new_rng(44), {"start_hp": 0})
+	check.call(not errors.is_empty(), "setup() with start_hp <= 0 returns a non-empty error list")
+
+
+func _test_config_start_hp_exceeds_max_hp_rejected(check: Callable) -> void:
+	var battle := BattleState.new()
+	var errors: Array = battle.setup("cultist", _new_rng(45), {"start_hp": 100, "max_hp": 70})
+	check.call(not errors.is_empty(), "setup() with start_hp > max_hp returns a non-empty error list")
+
+
+func _test_config_start_san_negative_rejected(check: Callable) -> void:
+	var battle := BattleState.new()
+	var errors: Array = battle.setup("cultist", _new_rng(46), {"start_san": -1})
+	check.call(not errors.is_empty(), "setup() with start_san < 0 returns a non-empty error list")
+
+
+func _test_config_start_strength_negative_rejected(check: Callable) -> void:
+	var battle := BattleState.new()
+	var errors: Array = battle.setup("cultist", _new_rng(47), {"start_strength": -1})
+	check.call(not errors.is_empty(), "setup() with a negative start_strength returns a non-empty error list")
+
+
+func _test_config_first_turn_bonus_energy_negative_rejected(check: Callable) -> void:
+	var battle := BattleState.new()
+	var errors: Array = battle.setup("cultist", _new_rng(48), {"first_turn_bonus_energy": -1})
+	check.call(not errors.is_empty(), "setup() with a negative first_turn_bonus_energy returns a non-empty error list")
 
 
 # ---------------------------------------------------------------------------
