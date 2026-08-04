@@ -1,6 +1,8 @@
 extends Control
-## Main menu — placeholder scene, wires to the battle placeholder scene.
+## Main menu — wires "Start" to a fresh RunState and the first encounter.
 ## All player-visible strings go through tr(key); no hardcoded literals.
+
+const RunState := preload("res://src/run/run_state.gd")
 
 @onready var _title_label: Label = $VBoxContainer/TitleLabel
 @onready var _start_button: Button = $VBoxContainer/StartButton
@@ -14,6 +16,15 @@ func _ready() -> void:
 
 
 func _on_start_pressed() -> void:
+	var run := RunState.new()
+	var rng := RandomNumberGenerator.new()
+	rng.randomize()
+	var errors: Array = run.setup_run(rng)
+	if not errors.is_empty():
+		push_error("RunState.setup_run() failed: %s" % str(errors))
+		return
+
+	RunState.active = run
 	get_tree().change_scene_to_file("res://scenes/battle.tscn")
 
 
