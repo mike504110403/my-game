@@ -42,7 +42,7 @@ card.quick_thinking.desc,Draw 2 cards.,抽 2 張牌。
 card.forbidden_ritual.name,Forbidden Ritual,禁忌儀式
 card.forbidden_ritual.desc,Draw 3 cards. Costs 2 Sanity.,抽 3 張牌。消耗 2 點理智。
 card.iron_will.name,Iron Will,鋼鐵意志
-card.iron_will.desc,Gain a persistent shield.,獲得持續護盾。
+card.iron_will.desc,Gain 1 persistent Strength.,獲得 1 點持續力量。
 card.focused_mind.name,Focused Mind,專注心靈
 card.focused_mind.desc,Gain 1 Energy.,獲得 1 點能量。
 card.eldritch_pact.name,Eldritch Pact,魔怪契約
@@ -64,7 +64,7 @@ card.brutal_smash.desc,Deal 18 damage.,造成 18 點傷害。
 card.tentacle_lash.name,Tentacle Lash,觸手鞭擊
 card.tentacle_lash.desc,Deal 5 damage. Apply Vulnerable to the enemy.,造成 5 點傷害。使敵人陷入易傷狀態。
 card.chorus_of_screams.name,Chorus of Screams,尖嘯合鳴
-card.chorus_of_screams.desc,Deal 8 damage to all enemies. Apply Vulnerable to them.,對所有敵人造成 8 點傷害。使其陷入易傷狀態。
+card.chorus_of_screams.desc,Deal 8 damage to all enemies. Apply Vulnerable.,對所有敵人造成 8 點傷害。使敵人陷入易傷狀態。
 card.blood_offering.name,Blood Offering,血之獻祭
 card.blood_offering.desc,Deal 5 damage. Costs 1 Sanity.,造成 5 點傷害。消耗 1 點理智。
 card.ward_of_ash.name,Ward of Ash,灰燼護符

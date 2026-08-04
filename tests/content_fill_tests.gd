@@ -145,22 +145,35 @@ func _test_all_enemies_fightable(check: Callable) -> void:
 		## assertion(s) below go red (hp/san stay pinned at max).
 		check.call(battle.player_hp() < battle.player_max_hp(), "content fill: enemy '%s' — 3 unblocked rounds actually damage the player (hp %d, max %d)" % [enemy_id, battle.player_hp(), battle.player_max_hp()])
 
-		if ["shoggoth_spawn", "brine_witch", "whisper_swarm", "abyssal_high_priest"].has(enemy_id):
+		# Derived from data, not hand-maintained: any enemy whose pattern
+		# includes san_damage must actually drain SAN. Assumes the san step
+		# falls within the first 3 pattern steps (true for all current data).
+		var drains_san := false
+		for step in (enemy.get("intent_pattern", []) as Array):
+			if step is Dictionary and String(step.get("op", "")) == "san_damage":
+				drains_san = true
+		if drains_san:
 			check.call(battle.player_san() < BattleState.PLAYER_MAX_SAN, "content fill: enemy '%s' — 3 unblocked rounds actually drain SAN (san %d, max %d)" % [enemy_id, battle.player_san(), BattleState.PLAYER_MAX_SAN])
 
 
 # ---------------------------------------------------------------------------
 # Composition assertions (Wave 4a acceptance criteria #5).
 #
-# Dominance ruling (Wave 4a fix round, 2026-08-05): a strict-dominance rescan
-# of the full 32-card pool (same type, cost<=, san_cost<=, every effect
-# dimension >=, at least one strictly >) turned up 3 residual pairs after
-# rite_of_blood/eldritch_pact were brought back into their power bands.
-# Mike reviewed and accepted all 3 as intentional, not bugs — do NOT "fix"
-# them if a future rescan flags them again:
+# Dominance ruling (Wave 4a fix round + re-review, 2026-08-05): a
+# strict-dominance rescan of the full 32-card pool (same type, cost<=,
+# san_cost<=, every effect dimension >=, at least one strictly >, with
+# all_enemies treated as equivalent to enemy while battles are single-enemy)
+# turned up 5 residual pairs after rite_of_blood/eldritch_pact were brought
+# back into their power bands. All 5 are accepted as intentional, not bugs —
+# do NOT "fix" them if a future rescan flags them again:
 #   - dodge > defend, harpoon_strike > heavy_blow: a common card dominating
 #     its starter-deck counterpart is by design — starters exist to be
 #     replaced as the run's reward pool offers better options.
+#   - strike > cleave, tentacle_lash > cleave: cleave is an AoE card priced
+#     for multi-enemy battles that don't exist yet; AoE has no pricing
+#     anchor until they do, so it is deliberately weak in single-enemy play
+#     rather than distorted to compete there. Revisit when multi-enemy
+#     battles ship.
 #   - creeping_dread > eldritch_whispers: both are madness (punishment)
 #     cards the player can never choose to draw — dominance among cards with
 #     no player choice carries no strategic pressure.
@@ -245,4 +258,11 @@ func _test_starter_count_validation_wired_into_validate_cards(check: Callable) -
 	db._card_order.erase(fixture_id)
 	db._cards.erase(fixture_id)
 
-	check.call(not errors.is_empty(), "content fill: _validate_cards() (the real per-card loop that calls _validate_card_starter_count at its call site) flags an injected card with starter_count -1 (got errors: %s)" % str(errors))
+	# Assert the error is specifically about starter_count — a bare
+	# "not empty" check would go green for the wrong reason the moment
+	# _validate_cards() grows any rule this fixture doesn't satisfy.
+	var starter_count_error := false
+	for e in errors:
+		if String(e).contains("starter_count"):
+			starter_count_error = true
+	check.call(starter_count_error, "content fill: _validate_cards() (the real per-card loop that calls _validate_card_starter_count at its call site) flags the injected card's starter_count -1 specifically (got errors: %s)" % str(errors))
