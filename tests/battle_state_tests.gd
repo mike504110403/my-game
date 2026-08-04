@@ -48,6 +48,9 @@ func run(check: Callable) -> void:
 	_test_enemy_block_resets_before_next_enemy_action(check)
 	_test_enemy_apply_status_strength_boosts_next_attack(check)
 
+	_test_config_unknown_key_rejected(check)
+	_test_config_first_turn_bonus_energy_applies_once(check)
+
 	_test_integration_victory_within_bounded_rounds(check)
 	_test_integration_defeat_within_bounded_rounds(check)
 
@@ -452,6 +455,28 @@ func _test_enemy_apply_status_strength_boosts_next_attack(check: Callable) -> vo
 	var before_hp: int = battle.player_hp()
 	battle.end_turn()
 	check.call(battle.player_hp() == before_hp - 7, "enemy op:apply_status — cultist's self-strength buff makes its next damage:6 hit deal 6+1=7 (before=%d after=%d)" % [before_hp, battle.player_hp()])
+
+
+# ---------------------------------------------------------------------------
+# setup() config Dictionary (Wave 3) — deck/start_hp/start_san/
+# start_strength/max_hp/first_turn_bonus_energy are exercised end-to-end via
+# RunState (tests/run_state_tests.gd); the two below cover config's own
+# input-validation and turn-scoping rules directly at the BattleState level.
+# ---------------------------------------------------------------------------
+
+func _test_config_unknown_key_rejected(check: Callable) -> void:
+	var battle := BattleState.new()
+	var errors: Array = battle.setup("cultist", _new_rng(39), {"not_a_real_key": 1})
+	check.call(not errors.is_empty(), "setup() with an unknown config key returns a non-empty error list")
+
+
+func _test_config_first_turn_bonus_energy_applies_once(check: Callable) -> void:
+	var battle := BattleState.new()
+	var errors: Array = battle.setup("cultist", _new_rng(40), {"first_turn_bonus_energy": 2})
+	check.call(errors.is_empty(), "setup() with first_turn_bonus_energy config succeeds (got: %s)" % str(errors))
+	check.call(battle.energy() == BattleState.PLAYER_MAX_ENERGY + 2, "config.first_turn_bonus_energy — energy() on turn 1 is PLAYER_MAX_ENERGY+2 (got %d)" % battle.energy())
+	battle.end_turn()
+	check.call(battle.energy() == BattleState.PLAYER_MAX_ENERGY, "config.first_turn_bonus_energy — bonus does not persist into turn 2 (got %d)" % battle.energy())
 
 
 # ---------------------------------------------------------------------------

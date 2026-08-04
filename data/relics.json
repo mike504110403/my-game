@@ -1,0 +1,26 @@
+[
+  {
+    "id": "blood_amulet",
+    "name_key": "relic.blood_amulet.name",
+    "desc_key": "relic.blood_amulet.desc",
+    "effect": { "op": "max_hp", "value": 10 }
+  },
+  {
+    "id": "ritual_dagger",
+    "name_key": "relic.ritual_dagger.name",
+    "desc_key": "relic.ritual_dagger.desc",
+    "effect": { "op": "start_strength", "value": 1 }
+  },
+  {
+    "id": "censer_of_calm",
+    "name_key": "relic.censer_of_calm.name",
+    "desc_key": "relic.censer_of_calm.desc",
+    "effect": { "op": "san_after_battle", "value": 3 }
+  },
+  {
+    "id": "obsidian_heart",
+    "name_key": "relic.obsidian_heart.name",
+    "desc_key": "relic.obsidian_heart.desc",
+    "effect": { "op": "first_turn_energy", "value": 1 }
+  }
+]

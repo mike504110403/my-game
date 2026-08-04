@@ -30,18 +30,26 @@ func _initialize() -> void:
 	_test_get_card_returns_known_card()
 	_test_get_card_unknown_returns_empty()
 	_test_get_enemy_returns_known_enemy()
+	_test_get_relic_returns_known_relic()
+	_test_get_relic_unknown_returns_empty()
 	_test_all_cards_composition()
 	_test_all_enemies_composition()
+	_test_all_relics_composition()
 	_test_effect_shapes()
 	_test_get_card_returns_independent_copy()
 	_test_all_cards_returns_independent_copies()
 	_test_get_enemy_returns_independent_copy()
 	_test_all_enemies_returns_independent_copies()
+	_test_get_relic_returns_independent_copy()
+	_test_all_relics_returns_independent_copies()
 	_test_reload_smoke()
 	_test_validate_real_data_passes()
 
 	var battle_tests = load("res://tests/battle_state_tests.gd").new()
 	battle_tests.run(Callable(self, "_check"))
+
+	var run_tests = load("res://tests/run_state_tests.gd").new()
+	run_tests.run(Callable(self, "_check"))
 
 	if _failures.is_empty():
 		print("ALL TESTS PASSED")
@@ -94,6 +102,19 @@ func _test_get_enemy_returns_known_enemy() -> void:
 	_check(enemy.has("intent_pattern") and enemy["intent_pattern"] is Array, "enemy has intent_pattern array")
 
 
+func _test_get_relic_returns_known_relic() -> void:
+	var relic: Dictionary = _card_db.get_relic("blood_amulet")
+	_check(not relic.is_empty(), "get_relic('blood_amulet') returns non-empty dict")
+	_check(relic.has("id") and relic["id"] is String, "relic has string id")
+	_check(relic.has("name_key") and relic["name_key"] is String, "relic has string name_key")
+	_check(relic.has("effect") and relic["effect"] is Dictionary, "relic has effect dictionary")
+
+
+func _test_get_relic_unknown_returns_empty() -> void:
+	var relic: Dictionary = _card_db.get_relic("does_not_exist")
+	_check(relic.is_empty(), "get_relic('does_not_exist') returns empty dict")
+
+
 func _test_all_cards_composition() -> void:
 	var cards: Array = _card_db.all_cards()
 	_check(cards.size() >= 12, "all_cards().size() >= 12 (got %d)" % cards.size())
@@ -120,6 +141,15 @@ func _test_all_enemies_composition() -> void:
 	for e in enemies:
 		var pattern: Variant = e.get("intent_pattern", [])
 		_check(pattern is Array and not pattern.is_empty(), "enemy '%s' has non-empty intent_pattern" % e.get("id", "?"))
+
+
+func _test_all_relics_composition() -> void:
+	var relics: Array = _card_db.all_relics()
+	_check(relics.size() == 4, "all_relics().size() == 4 (got %d)" % relics.size())
+	for r in relics:
+		_check(String(r.get("id", "")) != "", "relic has non-empty id")
+		var effect: Dictionary = r.get("effect", {})
+		_check(effect.has("op") and effect.has("value"), "relic '%s' effect has op/value keys" % r.get("id", "?"))
 
 
 func _test_effect_shapes() -> void:
@@ -215,6 +245,31 @@ func _test_all_enemies_returns_independent_copies() -> void:
 			if int(step.get("value", 0)) == -424242:
 				polluted = true
 	_check(not polluted, "mutating an all_enemies() result (including nested intent_pattern) does not affect the next all_enemies() call")
+
+
+func _test_get_relic_returns_independent_copy() -> void:
+	var relic: Dictionary = _card_db.get_relic("blood_amulet")
+	relic["name_key"] = "polluted"
+	relic["effect"] = {}
+
+	var refetched: Dictionary = _card_db.get_relic("blood_amulet")
+	_check(String(refetched.get("name_key", "")) != "polluted", "mutating a get_relic() result does not change name_key on the next get_relic() call")
+	_check(not (refetched.get("effect", {}) as Dictionary).is_empty(), "mutating a get_relic() result's effect dict does not affect the next get_relic() call")
+
+
+func _test_all_relics_returns_independent_copies() -> void:
+	var relics: Array = _card_db.all_relics()
+	_check(relics.size() > 0, "all_relics() returns at least one relic to mutate for the pollution check")
+	if relics.size() > 0:
+		var first: Dictionary = relics[0]
+		first["effect"] = {"op": "polluted", "value": -424242}
+
+	var relics_again: Array = _card_db.all_relics()
+	var polluted := false
+	for r in relics_again:
+		if String((r.get("effect", {}) as Dictionary).get("op", "")) == "polluted":
+			polluted = true
+	_check(not polluted, "mutating an all_relics() result (including nested effect) does not affect the next all_relics() call")
 
 
 func _test_reload_smoke() -> void:

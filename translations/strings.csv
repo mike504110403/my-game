@@ -11,12 +11,20 @@ ui.battle.enemy_hp,Enemy HP %d/%d,敵方生命 %d/%d
 ui.battle.deck_discard,Deck %d / Discard %d,牌庫 %d / 棄牌 %d
 ui.battle.intent_damage,Intent: Attack %d,意圖：攻擊 %d
 ui.battle.intent_san,Intent: Drain %d SAN,意圖：侵蝕 %d 理智
+ui.battle.intent_block,Intent: Defend %d,意圖：防禦 %d
+ui.battle.intent_buff,Intent: Empower +%d,意圖：強化 +%d
 ui.battle.intent_unknown,Intent: Unknown,意圖：未知
 ui.battle.end_turn,End Turn,結束回合
 ui.battle.victory,Victory!,勝利！
 ui.battle.defeat,Defeat...,敗北……
 ui.battle.card_button,%s (Cost %d),%s（費用 %d）
 ui.battle.setup_failed,Battle setup failed. Please return to the menu.,戰鬥初始化失敗，請返回主選單。
+ui.battle.run_progress,Encounter %d / %d,遭遇 %d／%d
+ui.reward.title,Choose a Reward,選擇獎勵
+ui.reward.skip,Skip,跳過
+ui.reward.relic_granted,New Relic: %s,獲得新遺物：%s
+ui.settlement.victory,Run Complete — Victory!,跑本結束——勝利！
+ui.settlement.defeat,Run Complete — Defeat...,跑本結束——敗北……
 card.strike.name,Strike,打擊
 card.strike.desc,Deal 6 damage.,造成 6 點傷害。
 card.heavy_blow.name,Heavy Blow,重擊
@@ -48,3 +56,12 @@ card.creeping_dread.desc,Apply a lingering dread status to yourself.,對自己�
 enemy.cultist.name,Cultist,狂信徒
 enemy.deep_one.name,Deep One,深潛者
 enemy.shoggoth_spawn.name,Shoggoth Spawn,修格斯之裔
+enemy.abyssal_high_priest.name,Abyssal High Priest,深淵祭司
+relic.blood_amulet.name,Blood Amulet,血之護符
+relic.blood_amulet.desc,Increases max HP by 10.,最大生命提升 10 點。
+relic.ritual_dagger.name,Ritual Dagger,儀式匕首
+relic.ritual_dagger.desc,Start each battle with 1 Strength.,每場戰鬥開場獲得 1 點力量。
+relic.censer_of_calm.name,Censer of Calm,寧神香爐
+relic.censer_of_calm.desc,Restore 3 Sanity after each victory.,每場勝利後恢復 3 點理智。
+relic.obsidian_heart.name,Obsidian Heart,黑曜之心
+relic.obsidian_heart.desc,Gain 1 extra Energy on the first turn of each battle.,每場戰鬥第一回合獲得 1 點額外能量。

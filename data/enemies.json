@@ -26,5 +26,16 @@
       { "op": "damage", "value": 14 },
       { "op": "san_damage", "value": 2 }
     ]
+  },
+  {
+    "id": "abyssal_high_priest",
+    "name_key": "enemy.abyssal_high_priest.name",
+    "max_hp": 90,
+    "intent_pattern": [
+      { "op": "damage", "value": 8 },
+      { "op": "apply_status", "value": 1, "status": "strength" },
+      { "op": "san_damage", "value": 3 },
+      { "op": "damage", "value": 10 }
+    ]
   }
 ]
