@@ -57,3 +57,5 @@ func _test_all_enemy_art_exists(check: Callable) -> void:
 func _test_background_art_exists(check: Callable) -> void:
 	check.call(FileAccess.file_exists(BG_MENU_PATH), "art wiring: menu/settlement background exists (%s)" % BG_MENU_PATH)
 	check.call(FileAccess.file_exists(BG_BATTLE_PATH), "art wiring: battle background exists (%s)" % BG_BATTLE_PATH)
+	check.call(ResourceLoader.exists(BG_MENU_PATH), "art wiring: menu/settlement background is importable at runtime (%s)" % BG_MENU_PATH)
+	check.call(ResourceLoader.exists(BG_BATTLE_PATH), "art wiring: battle background is importable at runtime (%s)" % BG_BATTLE_PATH)

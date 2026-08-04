@@ -50,7 +50,11 @@ const RewardScreen := preload("res://scenes/reward.gd")
 ## _ready()-timing note above for why the parent Layout's aggregate can't be
 ## used instead) — this still catches exactly the same class of bug, just
 ## measured one level down from where the brief originally worded it.
-const VIEWPORT_SIZE := Vector2(1280, 720)
+# Read from project settings so a future resolution change keeps the guard honest.
+var VIEWPORT_SIZE := Vector2(
+	ProjectSettings.get_setting("display/window/size/viewport_width", 1280),
+	ProjectSettings.get_setting("display/window/size/viewport_height", 720)
+)
 
 
 func run(check: Callable) -> void:
