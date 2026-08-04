@@ -7,6 +7,7 @@
     "type": "attack",
     "rarity": "common",
     "san_cost": 0,
+    "starter_count": 4,
     "effects": [
       { "op": "damage", "value": 6, "target": "enemy" }
     ]
@@ -19,6 +20,7 @@
     "type": "attack",
     "rarity": "common",
     "san_cost": 0,
+    "starter_count": 1,
     "effects": [
       { "op": "damage", "value": 10, "target": "enemy" }
     ]
@@ -48,6 +50,92 @@
     ]
   },
   {
+    "id": "rusty_hook",
+    "name_key": "card.rusty_hook.name",
+    "desc_key": "card.rusty_hook.desc",
+    "cost": 0,
+    "type": "attack",
+    "rarity": "common",
+    "san_cost": 0,
+    "effects": [
+      { "op": "damage", "value": 3, "target": "enemy" }
+    ]
+  },
+  {
+    "id": "parting_blow",
+    "name_key": "card.parting_blow.name",
+    "desc_key": "card.parting_blow.desc",
+    "cost": 1,
+    "type": "attack",
+    "rarity": "uncommon",
+    "san_cost": 0,
+    "effects": [
+      { "op": "damage", "value": 4, "target": "enemy" },
+      { "op": "block", "value": 4, "target": "self" }
+    ]
+  },
+  {
+    "id": "harpoon_strike",
+    "name_key": "card.harpoon_strike.name",
+    "desc_key": "card.harpoon_strike.desc",
+    "cost": 2,
+    "type": "attack",
+    "rarity": "uncommon",
+    "san_cost": 0,
+    "effects": [
+      { "op": "damage", "value": 12, "target": "enemy" }
+    ]
+  },
+  {
+    "id": "brutal_smash",
+    "name_key": "card.brutal_smash.name",
+    "desc_key": "card.brutal_smash.desc",
+    "cost": 3,
+    "type": "attack",
+    "rarity": "rare",
+    "san_cost": 0,
+    "effects": [
+      { "op": "damage", "value": 18, "target": "enemy" }
+    ]
+  },
+  {
+    "id": "tentacle_lash",
+    "name_key": "card.tentacle_lash.name",
+    "desc_key": "card.tentacle_lash.desc",
+    "cost": 1,
+    "type": "attack",
+    "rarity": "uncommon",
+    "san_cost": 0,
+    "effects": [
+      { "op": "damage", "value": 5, "target": "enemy" },
+      { "op": "apply_status", "value": 1, "target": "enemy", "status": "vulnerable" }
+    ]
+  },
+  {
+    "id": "chorus_of_screams",
+    "name_key": "card.chorus_of_screams.name",
+    "desc_key": "card.chorus_of_screams.desc",
+    "cost": 2,
+    "type": "attack",
+    "rarity": "uncommon",
+    "san_cost": 0,
+    "effects": [
+      { "op": "damage", "value": 8, "target": "all_enemies" }
+    ]
+  },
+  {
+    "id": "blood_offering",
+    "name_key": "card.blood_offering.name",
+    "desc_key": "card.blood_offering.desc",
+    "cost": 1,
+    "type": "attack",
+    "rarity": "rare",
+    "san_cost": 1,
+    "effects": [
+      { "op": "damage", "value": 9, "target": "enemy" }
+    ]
+  },
+  {
     "id": "defend",
     "name_key": "card.defend.name",
     "desc_key": "card.defend.desc",
@@ -55,6 +143,7 @@
     "type": "skill",
     "rarity": "common",
     "san_cost": 0,
+    "starter_count": 4,
     "effects": [
       { "op": "block", "value": 5, "target": "self" }
     ]
@@ -67,6 +156,7 @@
     "type": "skill",
     "rarity": "common",
     "san_cost": 0,
+    "starter_count": 1,
     "effects": [
       { "op": "block", "value": 8, "target": "self" }
     ]
@@ -91,6 +181,78 @@
     "type": "skill",
     "rarity": "rare",
     "san_cost": 2,
+    "effects": [
+      { "op": "draw", "value": 3, "target": "self" }
+    ]
+  },
+  {
+    "id": "ward_of_ash",
+    "name_key": "card.ward_of_ash.name",
+    "desc_key": "card.ward_of_ash.desc",
+    "cost": 1,
+    "type": "skill",
+    "rarity": "common",
+    "san_cost": 0,
+    "effects": [
+      { "op": "block", "value": 6, "target": "self" }
+    ]
+  },
+  {
+    "id": "unnerving_gaze",
+    "name_key": "card.unnerving_gaze.name",
+    "desc_key": "card.unnerving_gaze.desc",
+    "cost": 1,
+    "type": "skill",
+    "rarity": "common",
+    "san_cost": 0,
+    "effects": [
+      { "op": "apply_status", "value": 1, "target": "enemy", "status": "vulnerable" }
+    ]
+  },
+  {
+    "id": "clarity_of_purpose",
+    "name_key": "card.clarity_of_purpose.name",
+    "desc_key": "card.clarity_of_purpose.desc",
+    "cost": 2,
+    "type": "skill",
+    "rarity": "uncommon",
+    "san_cost": 0,
+    "effects": [
+      { "op": "draw", "value": 3, "target": "self" }
+    ]
+  },
+  {
+    "id": "bulwark_of_flesh",
+    "name_key": "card.bulwark_of_flesh.name",
+    "desc_key": "card.bulwark_of_flesh.desc",
+    "cost": 2,
+    "type": "skill",
+    "rarity": "uncommon",
+    "san_cost": 0,
+    "effects": [
+      { "op": "block", "value": 12, "target": "self" }
+    ]
+  },
+  {
+    "id": "mind_over_matter",
+    "name_key": "card.mind_over_matter.name",
+    "desc_key": "card.mind_over_matter.desc",
+    "cost": 1,
+    "type": "skill",
+    "rarity": "rare",
+    "san_cost": 0,
+    "effects": [
+      { "op": "heal", "value": 8, "target": "self" }
+    ]
+  },
+  {
+    "id": "pact_of_whispers",
+    "name_key": "card.pact_of_whispers.name",
+    "desc_key": "card.pact_of_whispers.desc",
+    "cost": 1,
+    "type": "skill",
+    "rarity": "rare",
+    "san_cost": 1,
     "effects": [
       { "op": "draw", "value": 3, "target": "self" }
     ]
@@ -132,6 +294,30 @@
     ]
   },
   {
+    "id": "unyielding_resolve",
+    "name_key": "card.unyielding_resolve.name",
+    "desc_key": "card.unyielding_resolve.desc",
+    "cost": 2,
+    "type": "power",
+    "rarity": "uncommon",
+    "san_cost": 0,
+    "effects": [
+      { "op": "apply_status", "value": 2, "target": "self", "status": "strength" }
+    ]
+  },
+  {
+    "id": "black_covenant",
+    "name_key": "card.black_covenant.name",
+    "desc_key": "card.black_covenant.desc",
+    "cost": 1,
+    "type": "power",
+    "rarity": "rare",
+    "san_cost": 2,
+    "effects": [
+      { "op": "apply_status", "value": 2, "target": "self", "status": "strength" }
+    ]
+  },
+  {
     "id": "gibbering_fear",
     "name_key": "card.gibbering_fear.name",
     "desc_key": "card.gibbering_fear.desc",
@@ -164,6 +350,43 @@
     "rarity": "special",
     "san_cost": 0,
     "effects": [
+      { "op": "apply_status", "value": 1, "target": "self", "status": "vulnerable" }
+    ]
+  },
+  {
+    "id": "whispering_madness",
+    "name_key": "card.whispering_madness.name",
+    "desc_key": "card.whispering_madness.desc",
+    "cost": 0,
+    "type": "madness",
+    "rarity": "special",
+    "san_cost": 0,
+    "effects": [
+      { "op": "san_damage", "value": 4, "target": "self" }
+    ]
+  },
+  {
+    "id": "shattered_psyche",
+    "name_key": "card.shattered_psyche.name",
+    "desc_key": "card.shattered_psyche.desc",
+    "cost": 1,
+    "type": "madness",
+    "rarity": "special",
+    "san_cost": 0,
+    "effects": [
+      { "op": "damage", "value": 6, "target": "self" }
+    ]
+  },
+  {
+    "id": "eldritch_whispers",
+    "name_key": "card.eldritch_whispers.name",
+    "desc_key": "card.eldritch_whispers.desc",
+    "cost": 2,
+    "type": "madness",
+    "rarity": "special",
+    "san_cost": 0,
+    "effects": [
+      { "op": "san_damage", "value": 2, "target": "self" },
       { "op": "apply_status", "value": 1, "target": "self", "status": "vulnerable" }
     ]
   }
