@@ -1,0 +1,18 @@
+{
+  "defaults": {
+    "style_suffix": "dark ink etching, single-color woodcut style, dark parchment background, black ink, one blood-red accent color, no text, no watermark",
+    "reference_image": null
+  },
+  "images": [
+    {
+      "id": "card_back_common",
+      "prompt": "A tarot-sized playing card back design for a Lovecraftian card game, featuring a simple eldritch sigil",
+      "out": "out/cards/card_back_common.png"
+    },
+    {
+      "id": "icon_sanity",
+      "prompt": "A small square UI icon representing sanity or madness, a cracked human eye",
+      "out": "out/icons/icon_sanity.png"
+    }
+  ]
+}
