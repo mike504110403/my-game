@@ -4,13 +4,21 @@ extends RefCounted
 ##
 ## Covers the art-integrity invariant that scene wiring alone can't prove:
 ## every card/enemy id CardDB knows about must have a matching PNG on disk
-## under assets/art/. Checked against the raw file (FileAccess.file_exists),
-## not ResourceLoader/load(), so this test needs no prior `--import` step —
-## same reasoning as CardDB.validate()'s translations/strings.csv check.
+## under assets/art/. Checked two ways per id: FileAccess.file_exists() (the
+## raw source PNG, independent of any import step — same reasoning as
+## CardDB.validate()'s translations/strings.csv check) and
+## ResourceLoader.exists() (the same runtime-load-time check the actual
+## scenes use in battle.gd/reward.gd) — so a PNG present on disk but missing
+## its committed `.import` sidecar (which ResourceLoader.exists() requires
+## under --headless — see tests/scene_smoke_tests.gd's top comment) is
+## caught too, not just a missing PNG.
 ##
 ## Mutation drill (brief acceptance criterion 3): temporarily rename any one
 ## card or enemy PNG — the matching assertion below goes red; rename it back
-## and the suite is green again.
+## and the suite is green again. Temporarily move aside any one `.import`
+## sidecar — the matching ResourceLoader.exists() assertion goes red while
+## the FileAccess.file_exists() one stays green; restore it and both are
+## green again.
 
 const CARDS_DIR := "res://assets/art/cards/"
 const ENEMIES_DIR := "res://assets/art/enemies/"
@@ -32,6 +40,7 @@ func _test_all_card_art_exists(check: Callable) -> void:
 		var card_id := String(card.get("id", ""))
 		var path := CARDS_DIR + card_id + ".png"
 		check.call(FileAccess.file_exists(path), "art wiring: card art exists for '%s' (%s)" % [card_id, path])
+		check.call(ResourceLoader.exists(path), "art wiring: card art resolves via ResourceLoader for '%s' (%s)" % [card_id, path])
 
 
 func _test_all_enemy_art_exists(check: Callable) -> void:
@@ -42,6 +51,7 @@ func _test_all_enemy_art_exists(check: Callable) -> void:
 		var enemy_id := String(enemy.get("id", ""))
 		var path := ENEMIES_DIR + enemy_id + ".png"
 		check.call(FileAccess.file_exists(path), "art wiring: enemy art exists for '%s' (%s)" % [enemy_id, path])
+		check.call(ResourceLoader.exists(path), "art wiring: enemy art resolves via ResourceLoader for '%s' (%s)" % [enemy_id, path])
 
 
 func _test_background_art_exists(check: Callable) -> void:

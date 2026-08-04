@@ -81,6 +81,7 @@ func _build_reward_buttons() -> void:
 		var art := TextureRect.new()
 		art.custom_minimum_size = Vector2(96, 128)
 		art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		_load_card_art(art, String(card.get("id", "")))
 		box.add_child(art)
 
@@ -103,6 +104,7 @@ func _load_card_art(art: TextureRect, card_id: String) -> void:
 	var path := CARD_ART_DIR + card_id + ".png"
 	if ResourceLoader.exists(path):
 		art.texture = load(path)
+		art.visible = true
 	else:
 		push_error("Card art missing for '%s': %s" % [card_id, path])
 		art.visible = false
