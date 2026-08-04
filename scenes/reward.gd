@@ -9,6 +9,8 @@ extends Control
 
 const RunState := preload("res://src/run/run_state.gd")
 
+const CARD_ART_DIR := "res://assets/art/cards/"
+
 static var pending_rewards: Array = []
 static var pending_relic_granted := ""
 
@@ -76,6 +78,13 @@ func _build_reward_buttons() -> void:
 		var card: Dictionary = pending_rewards[i]
 		var box := VBoxContainer.new()
 
+		var art := TextureRect.new()
+		art.custom_minimum_size = Vector2(96, 128)
+		art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		_load_card_art(art, String(card.get("id", "")))
+		box.add_child(art)
+
 		var name_button := Button.new()
 		name_button.text = tr("ui.battle.card_button") % [tr(String(card.get("name_key", ""))), int(card.get("cost", 0))]
 		name_button.pressed.connect(_on_reward_pressed.bind(i))
@@ -86,6 +95,19 @@ func _build_reward_buttons() -> void:
 		box.add_child(desc_label)
 
 		_reward_container.add_child(box)
+
+
+## Missing art (e.g. a future card added without a matching PNG yet) hides
+## the TextureRect and logs a push_error instead of crashing — same
+## defensive pattern as battle.gd's enemy sprite loading.
+func _load_card_art(art: TextureRect, card_id: String) -> void:
+	var path := CARD_ART_DIR + card_id + ".png"
+	if ResourceLoader.exists(path):
+		art.texture = load(path)
+		art.visible = true
+	else:
+		push_error("Card art missing for '%s': %s" % [card_id, path])
+		art.visible = false
 
 
 func _go_to_next_encounter() -> void:

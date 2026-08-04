@@ -10,6 +10,11 @@ const BattleState := preload("res://src/battle/battle_state.gd")
 const RunState := preload("res://src/run/run_state.gd")
 const RewardScreen := preload("res://scenes/reward.gd")
 
+const BACKGROUND_PATH := "res://assets/art/bg/battle.png"
+const ENEMY_ART_DIR := "res://assets/art/enemies/"
+
+@onready var _background: TextureRect = $BackgroundTexture
+@onready var _enemy_sprite: TextureRect = $Layout/EnemyRow/EnemySprite
 @onready var _progress_label: Label = $Layout/RunProgressLabel
 @onready var _hp_label: Label = $Layout/PlayerRow/HPLabel
 @onready var _san_label: Label = $Layout/PlayerRow/SANLabel
@@ -32,6 +37,7 @@ var _settled := false
 
 
 func _ready() -> void:
+	_load_background()
 	_run = RunState.active
 
 	if _run == null:
@@ -47,13 +53,37 @@ func _ready() -> void:
 			var enemy_data: Dictionary = CardDB.get_enemy(_run.current_enemy_id())
 			_enemy_max_hp = int(enemy_data.get("max_hp", 0))
 			_progress_label.text = tr("ui.battle.run_progress") % [_run.encounter_index(), _run.total_encounters()]
+			_load_enemy_sprite(_run.current_enemy_id())
 
 	if _setup_failed:
 		push_error("Battle setup failed: %s" % str(_setup_errors))
+		_enemy_sprite.visible = false
 
 	_end_turn_button.text = tr("ui.battle.end_turn")
 	_back_button.text = tr("ui.battle.back")
 	_refresh()
+
+
+func _load_background() -> void:
+	if ResourceLoader.exists(BACKGROUND_PATH):
+		_background.texture = load(BACKGROUND_PATH)
+	else:
+		push_error("Battle background missing: %s" % BACKGROUND_PATH)
+		_background.visible = false
+
+
+## Loads this encounter's enemy sprite. A missing file (e.g. a future enemy
+## added to data/enemies.json without matching art yet) hides the sprite and
+## logs a push_error instead of crashing — the battle is fully playable
+## without it, just missing the illustration.
+func _load_enemy_sprite(enemy_id: String) -> void:
+	var path := ENEMY_ART_DIR + enemy_id + ".png"
+	if ResourceLoader.exists(path):
+		_enemy_sprite.texture = load(path)
+		_enemy_sprite.visible = true
+	else:
+		push_error("Enemy sprite missing for '%s': %s" % [enemy_id, path])
+		_enemy_sprite.visible = false
 
 
 func _on_end_turn_pressed() -> void:

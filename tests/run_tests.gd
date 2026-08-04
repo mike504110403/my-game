@@ -55,6 +55,12 @@ func _initialize() -> void:
 	var content_fill_tests = load("res://tests/content_fill_tests.gd").new()
 	content_fill_tests.run(Callable(self, "_check"))
 
+	var art_wiring_tests = load("res://tests/art_wiring_tests.gd").new()
+	art_wiring_tests.run(Callable(self, "_check"))
+
+	var scene_smoke_tests = load("res://tests/scene_smoke_tests.gd").new()
+	scene_smoke_tests.run(Callable(self, "_check"))
+
 	if _failures.is_empty():
 		print("ALL TESTS PASSED")
 		quit(0)

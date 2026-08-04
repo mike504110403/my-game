@@ -4,15 +4,31 @@ extends Control
 
 const RunState := preload("res://src/run/run_state.gd")
 
+const BACKGROUND_PATH := "res://assets/art/bg/menu.png"
+
+@onready var _background: TextureRect = $BackgroundTexture
 @onready var _title_label: Label = $VBoxContainer/TitleLabel
 @onready var _start_button: Button = $VBoxContainer/StartButton
 @onready var _quit_button: Button = $VBoxContainer/QuitButton
 
 
 func _ready() -> void:
+	_load_background()
 	_title_label.text = tr("ui.main_menu.title")
 	_start_button.text = tr("ui.main_menu.start")
 	_quit_button.text = tr("ui.main_menu.quit")
+
+
+## Loads the menu background art. Guarded by ResourceLoader.exists() per the
+## brief's art-loading rule; a missing file hides the TextureRect rather
+## than crashing (same defensive pattern as battle.gd's enemy sprite and
+## reward.gd's card art).
+func _load_background() -> void:
+	if ResourceLoader.exists(BACKGROUND_PATH):
+		_background.texture = load(BACKGROUND_PATH)
+	else:
+		push_error("Main menu background missing: %s" % BACKGROUND_PATH)
+		_background.visible = false
 
 
 func _on_start_pressed() -> void:
