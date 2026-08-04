@@ -114,6 +114,13 @@ func _refresh() -> void:
 ## slots (handed off via RewardScreen's static fields — see reward.gd).
 func _handle_battle_over() -> void:
 	var settle: Dictionary = _run.settle_battle(_battle)
+	if not settle.get("ok", false):
+		# Defensive: _settled already guards against calling this twice for
+		# the same battle, so this should be unreachable — but if RunState
+		# ever refuses (state-machine mismatch), staying on this screen beats
+		# transitioning into a reward/settlement scene with no data.
+		push_error("settle_battle() failed: %s" % str(settle.get("reason", "")))
+		return
 	if _run.run_outcome() != RunState.OUTCOME_ONGOING:
 		get_tree().change_scene_to_file("res://scenes/settlement.tscn")
 		return

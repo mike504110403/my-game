@@ -17,8 +17,19 @@ static var pending_relic_granted := ""
 @onready var _reward_container: HBoxContainer = $Layout/RewardContainer
 @onready var _skip_button: Button = $Layout/SkipButton
 
+## Re-entrancy guard: prevents a double-tapped skip/reward button from
+## calling choose_reward()/advance() twice for the same encounter.
+var _advancing := false
+
 
 func _ready() -> void:
+	if RunState.active == null:
+		# Defensive: this scene should only ever be reached via battle.gd's
+		# hand-off, which always sets RunState.active first. Same defense-
+		# in-depth as battle.gd's own RunState.active == null handling.
+		get_tree().change_scene_to_file("res://scenes/main_menu.tscn")
+		return
+
 	_title_label.text = tr("ui.reward.title")
 	_skip_button.text = tr("ui.reward.skip")
 
@@ -33,12 +44,26 @@ func _ready() -> void:
 
 
 func _on_skip_pressed() -> void:
-	RunState.active.choose_reward(-1)
+	if _advancing:
+		return
+	_advancing = true
+	var result: Dictionary = RunState.active.choose_reward(-1)
+	if not result.get("ok", false):
+		push_error("choose_reward(-1) failed: %s" % str(result.get("reason", "")))
+		_advancing = false
+		return
 	_go_to_next_encounter()
 
 
 func _on_reward_pressed(index: int) -> void:
-	RunState.active.choose_reward(index)
+	if _advancing:
+		return
+	_advancing = true
+	var result: Dictionary = RunState.active.choose_reward(index)
+	if not result.get("ok", false):
+		push_error("choose_reward(%d) failed: %s" % [index, str(result.get("reason", ""))])
+		_advancing = false
+		return
 	_go_to_next_encounter()
 
 
@@ -65,4 +90,9 @@ func _build_reward_buttons() -> void:
 
 func _go_to_next_encounter() -> void:
 	RunState.active.advance()
+	# Clear the hand-off static fields so a stray future read of them (e.g.
+	# a bug that re-shows this scene without battle.gd re-populating first)
+	# can never surface this encounter's already-resolved reward data.
+	pending_rewards = []
+	pending_relic_granted = ""
 	get_tree().change_scene_to_file("res://scenes/battle.tscn")

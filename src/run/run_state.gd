@@ -24,7 +24,7 @@ class_name RunState
 ##   begin_battle() -> BattleState         null on failure (see last_errors())
 ##   settle_battle(battle) -> Dictionary   {ok:false, reason} if battle isn't
 ##                                         decided yet; otherwise
-##                                         {rewards: Array[Dictionary], relic_granted: String}
+##                                         {ok:true, rewards: Array[Dictionary], relic_granted: String}
 ##                                         (rewards/relic empty on defeat or
 ##                                         boss victory — see run_outcome())
 ##   choose_reward(index) -> Dictionary    {ok:true} / {ok:false, reason}
@@ -78,6 +78,13 @@ var _awaiting_settle := false
 var _awaiting_reward := false
 var _pending_rewards: Array = []
 var _pending_relic_granted := ""
+
+## Re-entrancy guard for advance(): set true the moment advance() succeeds,
+## cleared the moment begin_battle() is called for the next encounter. A
+## second advance() call in between (e.g. a double-tapped "next encounter"
+## button in reward.gd) is refused rather than silently skipping an
+## encounter's enemy roll.
+var _advanced_since_battle := false
 
 var _last_errors: Array[String] = []
 
@@ -152,6 +159,7 @@ func is_boss_encounter() -> bool:
 ## error).
 func begin_battle() -> BattleState:
 	_last_errors = []
+	_advanced_since_battle = false
 	if _run_outcome != OUTCOME_ONGOING:
 		_last_errors.append("run already decided (%s)" % _run_outcome)
 		return null
@@ -187,6 +195,10 @@ func begin_battle() -> BattleState:
 ## decided (outcome() != "ongoing"); calling this on an ongoing battle, or
 ## calling it twice without an intervening begin_battle(), is reported as
 ## {ok:false, reason:...} rather than crashing or silently no-op'ing.
+## On success the returned "rewards" array is always an outer copy of
+## RunState's own pending-reward state — a caller mutating it (e.g.
+## reward.gd's UI list building) must never be able to shift which card
+## choose_reward(index) resolves to.
 func settle_battle(battle: BattleState) -> Dictionary:
 	if battle == null or battle.outcome() == BattleState.OUTCOME_ONGOING:
 		return {"ok": false, "reason": "battle_not_over"}
@@ -199,7 +211,7 @@ func settle_battle(battle: BattleState) -> Dictionary:
 
 	if battle.outcome() == BattleState.OUTCOME_DEFEAT:
 		_run_outcome = OUTCOME_DEFEAT
-		return {"rewards": [], "relic_granted": ""}
+		return {"ok": true, "rewards": [], "relic_granted": ""}
 
 	# Victory from here on.
 	var san_bonus := _relic_bonus(RELIC_OP_SAN_AFTER_BATTLE)
@@ -208,8 +220,13 @@ func settle_battle(battle: BattleState) -> Dictionary:
 
 	if is_boss_encounter():
 		_run_outcome = OUTCOME_VICTORY
-		return {"rewards": [], "relic_granted": ""}
+		return {"ok": true, "rewards": [], "relic_granted": ""}
 
+	# Design decision (kept as-is, not a bug): _relic_bonus() above already
+	# ran before _grant_random_relic() below appends this encounter's grant
+	# to _relics, so censer_of_calm picked up at encounter 3/6 does NOT
+	# apply its san_after_battle bonus to *this* victory — it takes effect
+	# starting from the next one.
 	var relic_granted := ""
 	if RELIC_GRANT_ENCOUNTERS.has(_encounter_index):
 		relic_granted = _grant_random_relic()
@@ -219,7 +236,7 @@ func settle_battle(battle: BattleState) -> Dictionary:
 	_pending_relic_granted = relic_granted
 	_awaiting_reward = true
 
-	return {"rewards": rewards, "relic_granted": relic_granted}
+	return {"ok": true, "rewards": rewards.duplicate(), "relic_granted": relic_granted}
 
 
 ## index in [0, REWARD_SLOTS) adds that reward's card to the deck; -1 skips
@@ -244,11 +261,19 @@ func choose_reward(index: int) -> Dictionary:
 
 
 ## Moves to the next encounter (rolling its enemy). Refuses — leaving
-## encounter_index()/current_enemy_id() unchanged — if the run is already
+## encounter_index()/current_enemy_id() unchanged — if advance() was already
+## called since the last begin_battle(), the encounter index is already at
+## the boss encounter (there is no encounter past it), the run is already
 ## decided, the current battle hasn't been settled, or a reward choice is
 ## still pending; see last_errors() for which.
 func advance() -> void:
 	_last_errors = []
+	if _advanced_since_battle:
+		_last_errors.append("advance() already called since the last begin_battle()")
+		return
+	if _encounter_index >= TOTAL_ENCOUNTERS:
+		_last_errors.append("cannot advance past the boss encounter (%d)" % TOTAL_ENCOUNTERS)
+		return
 	if _run_outcome != OUTCOME_ONGOING:
 		_last_errors.append("run already decided (%s)" % _run_outcome)
 		return
@@ -259,6 +284,7 @@ func advance() -> void:
 		_last_errors.append("cannot advance before choosing a reward")
 		return
 
+	_advanced_since_battle = true
 	_encounter_index += 1
 	_current_enemy_id = _roll_enemy_id()
 

@@ -60,6 +60,8 @@ const STATUS_STRENGTH := "strength"
 const STATUS_VULNERABLE := "vulnerable"
 const KNOWN_STATUSES: Array[String] = [STATUS_STRENGTH, STATUS_VULNERABLE]
 
+const CARD_TYPE_MADNESS := "madness"
+
 ## Vulnerable damage multiplier, floored to the nearest integer. Not
 ## specified further by the brief; fixed here as a single documented
 ## definition rather than left ambiguous per call site.
@@ -141,6 +143,8 @@ func setup(enemy_id: String, rng: RandomNumberGenerator, config: Dictionary = {}
 		if not ALLOWED_CONFIG_KEYS.has(String(key)):
 			errors.append("setup() config: unknown key '%s'" % str(key))
 
+	_validate_config_values(config, errors)
+
 	var db := _card_db()
 	if db == null:
 		errors.append("CardDB autoload not found")
@@ -157,7 +161,7 @@ func setup(enemy_id: String, rng: RandomNumberGenerator, config: Dictionary = {}
 		# default starting deck but can still enter play later (SAN rule 2,
 		# reward pool), so their statuses must pass the whitelist too.
 		_scan_card_statuses(card, errors)
-		if String(card.get("type", "")) == "madness":
+		if String(card.get("type", "")) == CARD_TYPE_MADNESS:
 			continue
 		default_deck_ids.append(String(card.get("id", "")))
 
@@ -178,11 +182,13 @@ func setup(enemy_id: String, rng: RandomNumberGenerator, config: Dictionary = {}
 
 	_player_san = int(config.get(CONFIG_START_SAN, PLAYER_MAX_SAN))
 
-	var deck_config: Variant = config.get(CONFIG_DECK, null)
+	# _validate_config_values() already rejected a present-but-invalid
+	# 'deck' (non-Array or empty), so reaching here means it's either
+	# absent (use the default deck) or a valid non-empty Array.
 	var deck_ids: Array[String] = default_deck_ids
-	if deck_config is Array:
+	if config.has(CONFIG_DECK):
 		deck_ids = []
-		for id in (deck_config as Array):
+		for id in (config.get(CONFIG_DECK) as Array):
 			deck_ids.append(String(id))
 
 	_enemy_id = enemy_id
@@ -205,6 +211,42 @@ func setup(enemy_id: String, rng: RandomNumberGenerator, config: Dictionary = {}
 	_draw_cards(CARDS_PER_TURN)
 
 	return errors
+
+
+## Value-level validation for setup()'s config, the same trust-boundary
+## treatment as the unknown-key scan above: a malformed value from the
+## caller (RunState, or a test) is a reported setup error, never silently
+## coerced or defaulted away. In particular an empty/non-Array 'deck' must
+## never silently fall back to the default starting deck — that would leave
+## RunState's caller thinking its deck configuration took effect when it
+## didn't.
+func _validate_config_values(config: Dictionary, errors: Array[String]) -> void:
+	if config.has(CONFIG_DECK):
+		var deck_config: Variant = config.get(CONFIG_DECK)
+		if not (deck_config is Array) or (deck_config as Array).is_empty():
+			errors.append("setup() config: '%s' must be a non-empty Array" % CONFIG_DECK)
+
+	var max_hp: int = int(config.get(CONFIG_MAX_HP, PLAYER_MAX_HP))
+	if max_hp <= 0:
+		errors.append("setup() config: '%s' must be > 0 (got %d)" % [CONFIG_MAX_HP, max_hp])
+
+	var start_hp: int = int(config.get(CONFIG_START_HP, max_hp))
+	if start_hp <= 0:
+		errors.append("setup() config: '%s' must be > 0 (got %d)" % [CONFIG_START_HP, start_hp])
+	elif start_hp > max_hp:
+		errors.append("setup() config: '%s' (%d) must not exceed '%s' (%d)" % [CONFIG_START_HP, start_hp, CONFIG_MAX_HP, max_hp])
+
+	var start_san: int = int(config.get(CONFIG_START_SAN, PLAYER_MAX_SAN))
+	if start_san < 0:
+		errors.append("setup() config: '%s' must be >= 0 (got %d)" % [CONFIG_START_SAN, start_san])
+
+	var start_strength: int = int(config.get(CONFIG_START_STRENGTH, 0))
+	if start_strength < 0:
+		errors.append("setup() config: '%s' must be >= 0 (got %d)" % [CONFIG_START_STRENGTH, start_strength])
+
+	var first_turn_bonus_energy: int = int(config.get(CONFIG_FIRST_TURN_BONUS_ENERGY, 0))
+	if first_turn_bonus_energy < 0:
+		errors.append("setup() config: '%s' must be >= 0 (got %d)" % [CONFIG_FIRST_TURN_BONUS_ENERGY, first_turn_bonus_energy])
 
 
 ## Plays the card at hand_index. Illegal actions (bad index, insufficient

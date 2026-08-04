@@ -49,6 +49,10 @@ func run(check: Callable) -> void:
 
 	_test_advance_rejected_before_settling(check)
 	_test_advance_rejected_before_choosing_reward(check)
+	_test_advance_rejects_second_call_without_new_battle(check)
+	_test_advance_rejects_past_boss_encounter(check)
+
+	_test_settle_battle_rewards_outer_array_is_a_copy(check)
 
 	_test_integration_full_run_reaches_victory(check)
 	_test_integration_full_run_reaches_defeat(check)
@@ -415,6 +419,74 @@ func _test_advance_rejected_before_choosing_reward(check: Callable) -> void:
 	check.call(not run.last_errors().is_empty(), "advance()'s refusal is explained by last_errors()")
 
 
+## MAJOR fix 1(a): settle+choose then calling advance() twice without an
+## intervening begin_battle() must reject the second call and leave
+## encounter_index() unchanged — otherwise a double-tapped "next encounter"
+## button (reward.gd) could skip an encounter's enemy roll entirely.
+func _test_advance_rejects_second_call_without_new_battle(check: Callable) -> void:
+	var run := _new_run(22)
+	_win_and_clear_reward(run)
+	run.advance()
+	var index_after_first_advance := run.encounter_index()
+	check.call(run.last_errors().is_empty(), "first advance() after settle+choose succeeds (last_errors: %s)" % str(run.last_errors()))
+
+	run.advance()
+	check.call(run.encounter_index() == index_after_first_advance, "second advance() call without an intervening begin_battle() does not change encounter_index() (got %d, expected %d)" % [run.encounter_index(), index_after_first_advance])
+	check.call(not run.last_errors().is_empty(), "second advance() call's refusal is explained by last_errors()")
+
+
+## MAJOR fix 1(b): once encounter_index() reaches the boss encounter (9),
+## advance() must refuse even if run_outcome() is still "ongoing" (e.g. this
+## white-box push simulates being at encounter 9 before the boss battle is
+## settled) — there is no encounter 10.
+func _test_advance_rejects_past_boss_encounter(check: Callable) -> void:
+	var run := _new_run(23)
+	run._encounter_index = 9
+	check.call(run.is_boss_encounter(), "sanity check: encounter 9 is the boss encounter")
+	run.advance()
+	check.call(run.encounter_index() == 9, "advance() at encounter 9 (the boss encounter) does not change encounter_index() (got %d)" % run.encounter_index())
+	check.call(run.is_boss_encounter(), "is_boss_encounter() is still true after the rejected advance()")
+	check.call(not run.last_errors().is_empty(), "advance()'s refusal past the boss encounter is explained by last_errors()")
+
+
+# ---------------------------------------------------------------------------
+# settle_battle() rewards array independence
+# ---------------------------------------------------------------------------
+
+## MINOR fix 3: settle_battle()'s returned "rewards" array must be an outer
+## copy — a caller (reward.gd) doing remove_at() on it must not shift
+## RunState's own _pending_rewards, or choose_reward(index) would resolve
+## the wrong card.
+func _test_settle_battle_rewards_outer_array_is_a_copy(check: Callable) -> void:
+	var run := _new_run(24)
+	var battle := run.begin_battle()
+	_force_win(battle)
+	var settle: Dictionary = run.settle_battle(battle)
+	var rewards: Array = settle.get("rewards", [])
+	check.call(rewards.size() == 3, "sanity: 3 reward slots produced (got %d)" % rewards.size())
+
+	# Seed 24's 3 reward slots ("quick_thinking", "iron_will", "heavy_blow")
+	# are 3 distinct ids — required so remove_at(0) shifting an un-copied
+	# internal array would resolve choose_reward(1) to a detectably wrong
+	# card, not silently to another copy of the same id already present in
+	# the starting deck.
+	var expected_id_at_1 := String(rewards[1].get("id", ""))
+	var id_that_would_shift_into_slot_1 := String(rewards[2].get("id", ""))
+	check.call(expected_id_at_1 != id_that_would_shift_into_slot_1, "sanity: seed 24's reward slots 1 and 2 are distinct ids ('%s' vs '%s') so the mutation is detectable" % [expected_id_at_1, id_that_would_shift_into_slot_1])
+
+	var before_expected: int = run.deck_ids().count(expected_id_at_1)
+	var before_shifted: int = run.deck_ids().count(id_that_would_shift_into_slot_1)
+
+	rewards.remove_at(0)
+	var result: Dictionary = run.choose_reward(1)
+	check.call(result.get("ok", false), "choose_reward(1) still succeeds after the caller mutated its own copy of rewards")
+
+	var after_expected: int = run.deck_ids().count(expected_id_at_1)
+	var after_shifted: int = run.deck_ids().count(id_that_would_shift_into_slot_1)
+	check.call(after_expected == before_expected + 1, "choose_reward(1) added the original index-1 card ('%s') despite the caller's array having been mutated (count before=%d after=%d)" % [expected_id_at_1, before_expected, after_expected])
+	check.call(after_shifted == before_shifted, "choose_reward(1) did not add the index-2 card ('%s') that would have shifted into slot 1 if RunState's internal array had been mutated too (count before=%d after=%d)" % [id_that_would_shift_into_slot_1, before_shifted, after_shifted])
+
+
 # ---------------------------------------------------------------------------
 # Integration — real play through RunState's seam only (no field pokes)
 # ---------------------------------------------------------------------------
@@ -444,13 +516,18 @@ func _test_integration_full_run_reaches_victory(check: Callable) -> void:
 	# skip), relic grants, hp/san carryover, and the boss/victory rule, all
 	# through RunState's public seam only.
 	var run := _new_run(568)
+	var starting_size: int = run.deck_ids().size()
 	var reward_pick_next := true
 
 	while run.run_outcome() == "ongoing":
 		var battle := run.begin_battle()
 		check.call(battle != null, "integration/victory: begin_battle() succeeds at encounter %d (last_errors: %s)" % [run.encounter_index(), str(run.last_errors())])
+		if battle == null:
+			break
 		var rounds := _play_all_cards_until_decided(battle, 20)
 		check.call(battle.outcome() == "victory", "integration/victory: encounter %d (enemy '%s') is won within %d rounds (got outcome=%s)" % [run.encounter_index(), run.current_enemy_id(), 20, battle.outcome()])
+		if battle.outcome() != "victory":
+			break
 
 		var settle: Dictionary = run.settle_battle(battle)
 		if run.run_outcome() != "ongoing":
@@ -469,7 +546,7 @@ func _test_integration_full_run_reaches_victory(check: Callable) -> void:
 	check.call(run.run_outcome() == "victory", "integration/victory: seed 568 clears the full 9-encounter run (got run_outcome=%s at encounter %d)" % [run.run_outcome(), run.encounter_index()])
 	check.call(run.player_hp() > 0, "integration/victory: player survives with hp > 0 (got %d)" % run.player_hp())
 	check.call(run.relics().size() == 2, "integration/victory: exactly 2 relics were picked up along the way (got %d: %s)" % [run.relics().size(), str(run.relics())])
-	check.call(run.deck_ids().size() > 11, "integration/victory: at least one reward was chosen into the deck (deck size %d > starting 11)" % run.deck_ids().size())
+	check.call(run.deck_ids().size() > starting_size, "integration/victory: at least one reward was chosen into the deck (deck size %d > starting %d)" % [run.deck_ids().size(), starting_size])
 
 
 func _test_integration_full_run_reaches_defeat(check: Callable) -> void:

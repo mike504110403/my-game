@@ -50,6 +50,14 @@ func run(check: Callable) -> void:
 
 	_test_config_unknown_key_rejected(check)
 	_test_config_first_turn_bonus_energy_applies_once(check)
+	_test_config_deck_non_array_rejected(check)
+	_test_config_deck_empty_array_rejected(check)
+	_test_config_max_hp_not_positive_rejected(check)
+	_test_config_start_hp_not_positive_rejected(check)
+	_test_config_start_hp_exceeds_max_hp_rejected(check)
+	_test_config_start_san_negative_rejected(check)
+	_test_config_start_strength_negative_rejected(check)
+	_test_config_first_turn_bonus_energy_negative_rejected(check)
 
 	_test_integration_victory_within_bounded_rounds(check)
 	_test_integration_defeat_within_bounded_rounds(check)
@@ -477,6 +485,60 @@ func _test_config_first_turn_bonus_energy_applies_once(check: Callable) -> void:
 	check.call(battle.energy() == BattleState.PLAYER_MAX_ENERGY + 2, "config.first_turn_bonus_energy — energy() on turn 1 is PLAYER_MAX_ENERGY+2 (got %d)" % battle.energy())
 	battle.end_turn()
 	check.call(battle.energy() == BattleState.PLAYER_MAX_ENERGY, "config.first_turn_bonus_energy — bonus does not persist into turn 2 (got %d)" % battle.energy())
+
+
+## MINOR fix 5: setup()'s config values get the same trust-boundary
+## treatment as its unknown-key check — a malformed value from a caller
+## (RunState, or a test) must be a reported setup error, never a silent
+## fallback to Wave 2 defaults. A silently-accepted empty/non-Array deck in
+## particular would leave the player with zero cards to play — this must
+## never happen quietly.
+func _test_config_deck_non_array_rejected(check: Callable) -> void:
+	var battle := BattleState.new()
+	var errors: Array = battle.setup("cultist", _new_rng(41), {"deck": "not_an_array"})
+	check.call(not errors.is_empty(), "setup() with a non-Array 'deck' config returns a non-empty error list")
+
+
+func _test_config_deck_empty_array_rejected(check: Callable) -> void:
+	var battle := BattleState.new()
+	var errors: Array = battle.setup("cultist", _new_rng(42), {"deck": []})
+	check.call(not errors.is_empty(), "setup() with an empty 'deck' array returns a non-empty error list (must not silently fall back to the default deck)")
+
+
+func _test_config_max_hp_not_positive_rejected(check: Callable) -> void:
+	var battle := BattleState.new()
+	var errors: Array = battle.setup("cultist", _new_rng(43), {"max_hp": 0})
+	check.call(not errors.is_empty(), "setup() with max_hp <= 0 returns a non-empty error list")
+
+
+func _test_config_start_hp_not_positive_rejected(check: Callable) -> void:
+	var battle := BattleState.new()
+	var errors: Array = battle.setup("cultist", _new_rng(44), {"start_hp": 0})
+	check.call(not errors.is_empty(), "setup() with start_hp <= 0 returns a non-empty error list")
+
+
+func _test_config_start_hp_exceeds_max_hp_rejected(check: Callable) -> void:
+	var battle := BattleState.new()
+	var errors: Array = battle.setup("cultist", _new_rng(45), {"start_hp": 100, "max_hp": 70})
+	check.call(not errors.is_empty(), "setup() with start_hp > max_hp returns a non-empty error list")
+
+
+func _test_config_start_san_negative_rejected(check: Callable) -> void:
+	var battle := BattleState.new()
+	var errors: Array = battle.setup("cultist", _new_rng(46), {"start_san": -1})
+	check.call(not errors.is_empty(), "setup() with start_san < 0 returns a non-empty error list")
+
+
+func _test_config_start_strength_negative_rejected(check: Callable) -> void:
+	var battle := BattleState.new()
+	var errors: Array = battle.setup("cultist", _new_rng(47), {"start_strength": -1})
+	check.call(not errors.is_empty(), "setup() with a negative start_strength returns a non-empty error list")
+
+
+func _test_config_first_turn_bonus_energy_negative_rejected(check: Callable) -> void:
+	var battle := BattleState.new()
+	var errors: Array = battle.setup("cultist", _new_rng(48), {"first_turn_bonus_energy": -1})
+	check.call(not errors.is_empty(), "setup() with a negative first_turn_bonus_energy returns a non-empty error list")
 
 
 # ---------------------------------------------------------------------------
