@@ -14,10 +14,10 @@
 5. Wave 5：整合打磨、音效（CC0）、匯出 Win/Linux、Steam 上傳 + 商店頁。
 
 ## Mike 待辦（平行跑）
-- [ ] Steamworks 註冊 + $100 + 稅表（`docs/steam/steamworks-setup.md`）— 審核 1–3 天
+- [x] Steamworks 註冊已送出（2026-08-04）— 審核 1–3 工作天，過了通知大腦建 App/拿 AppID
 - [ ] AI Studio 設 spend cap $13–14
-- [ ] DeeVid 關自動續訂
-- [ ] DeeVid 風格校準 5 張（`docs/art/style-calibration.md`），選出錨點圖存 `docs/art/style-anchor.png`
+- ~~DeeVid~~（2026-08-04 Mike 決定不用：校準與全量美術一律大腦直接 call Gemini API；DeeVid 僅剩自行取消訂閱）
+- [ ] 風格錨點：大腦生成候選 → Mike 挑一張定案存 `docs/art/style-anchor.png`
 
 ## 下一步
 Wave 1 兩工人驗收（headless 測試親自跑）→ code-reviewer → merge --no-ff 回 dev → 派 Wave 2。
