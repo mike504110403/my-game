@@ -2,7 +2,6 @@ keys,en,zh_TW
 ui.main_menu.title,Sanity Toll,理智的代價
 ui.main_menu.start,Start Run,開始跑本
 ui.main_menu.quit,Quit,離開
-ui.battle.placeholder,Battle Scene (Wave 2),戰鬥場景（Wave 2 施工中）
 ui.battle.back,Back to Menu,返回主選單
 ui.battle.hp,HP %d/%d,生命 %d/%d
 ui.battle.san,SAN %d/%d,理智 %d/%d

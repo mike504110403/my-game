@@ -38,6 +38,11 @@ func run(check: Callable) -> void:
 	_test_enemy_san_damage_reduces_player_san(check)
 
 	_test_status_whitelist_rejects_unknown_name(check)
+	_test_status_missing_field_rejected_by_scan(check)
+	_test_status_creeping_dread_applies_vulnerable_to_incoming_damage(check)
+
+	_test_self_damage_absorbed_by_block(check)
+	_test_end_turn_discards_entire_hand(check)
 
 	_test_integration_victory_within_bounded_rounds(check)
 	_test_integration_defeat_within_bounded_rounds(check)
@@ -323,6 +328,83 @@ func _test_status_whitelist_rejects_unknown_name(check: Callable) -> void:
 	var errors: Array[String] = []
 	battle._scan_card_statuses({"id": "fixture", "effects": [{"op": "apply_status", "value": 1, "target": "self", "status": "confusion"}]}, errors)
 	check.call(not errors.is_empty(), "setup()'s scan flags an apply_status effect with an out-of-whitelist status name")
+
+
+## Status is now a required explicit field (no more target-based inference) —
+## an apply_status effect that omits "status" entirely (the shape real data
+## had before this fix's backfill) must be caught by the same scan, not
+## silently default to a guessed status.
+func _test_status_missing_field_rejected_by_scan(check: Callable) -> void:
+	var battle := BattleState.new()
+	var errors: Array[String] = []
+	battle._scan_card_statuses({"id": "fixture_no_status", "effects": [{"op": "apply_status", "value": 1, "target": "self"}]}, errors)
+	check.call(not errors.is_empty(), "setup()'s scan flags an apply_status effect with no 'status' key at all")
+
+
+## Real card + real data path: 'creeping_dread' (a madness card whose fear
+## flavor is a debuff, not a buff) now carries an explicit
+## {"status": "vulnerable"} — playing it must make the player vulnerable,
+## not accidentally grant strength the way the old target-based inference
+## did (target=="self" used to always resolve to strength, which was the
+## bug this fix corrects).
+func _test_status_creeping_dread_applies_vulnerable_to_incoming_damage(check: Callable) -> void:
+	var battle := BattleState.new()
+	battle.setup("cultist", _new_rng(19))
+	_force_hand_to_contain(battle, "creeping_dread")
+	var play_result: Dictionary = battle.play_card(_find_hand_index(battle, "creeping_dread"))
+	check.call(play_result.get("ok", false), "play_card(creeping_dread) returns ok:true")
+
+	var before_hp: int = battle.player_hp()
+	# cultist's first intent is damage:6; vulnerable multiplies incoming
+	# damage by 1.5, floored -> floor(6*1.5) = 9. No block was played, so all
+	# 9 lands on hp.
+	battle.end_turn()
+	check.call(battle.player_hp() == before_hp - 9, "status:vulnerable — creeping_dread makes cultist's 6-damage hit deal floor(6*1.5)=9 (before=%d after=%d)" % [before_hp, battle.player_hp()])
+
+
+# ---------------------------------------------------------------------------
+# Self-damage — must be absorbed by block like any other incoming damage
+# ---------------------------------------------------------------------------
+
+func _test_self_damage_absorbed_by_block(check: Callable) -> void:
+	var battle := BattleState.new()
+	battle.setup("cultist", _new_rng(20))
+	_force_hand_to_contain(battle, "defend")
+	battle.play_card(_find_hand_index(battle, "defend"))
+	check.call(battle.player_block() == 5, "sanity check: block is 5 after 'defend' before playing the self-damage card")
+
+	_force_hand_to_contain(battle, "paranoid_delusion")
+	var before_hp: int = battle.player_hp()
+	battle.play_card(_find_hand_index(battle, "paranoid_delusion"))
+	check.call(battle.player_hp() == before_hp, "self-damage — 5 block fully absorbs 'paranoid_delusion's 4 self-damage, player_hp unchanged (before=%d after=%d)" % [before_hp, battle.player_hp()])
+	check.call(battle.player_block() == 1, "self-damage — block is consumed by the self-damage (5-4=1 remaining, got %d)" % battle.player_block())
+
+
+# ---------------------------------------------------------------------------
+# end_turn() must discard the entire hand, not leave it in place
+# ---------------------------------------------------------------------------
+
+func _test_end_turn_discards_entire_hand(check: Callable) -> void:
+	var battle := BattleState.new()
+	battle.setup("cultist", _new_rng(21))
+
+	var hand_ids_before: Array = []
+	for card in battle.hand():
+		hand_ids_before.append(String(card.get("id", "")))
+	var discard_before: int = battle.discard_count()
+
+	battle.end_turn()
+
+	var hand_ids_after: Array = []
+	for card in battle.hand():
+		hand_ids_after.append(String(card.get("id", "")))
+
+	var leaked := false
+	for id in hand_ids_before:
+		if hand_ids_after.has(id):
+			leaked = true
+	check.call(not leaked, "end_turn() discards the entire old hand — none of its card ids survive into the new hand (before=%s after=%s)" % [str(hand_ids_before), str(hand_ids_after)])
+	check.call(battle.discard_count() >= discard_before + hand_ids_before.size(), "end_turn() moves the whole old hand into discard (discard_before=%d hand_size=%d discard_after=%d)" % [discard_before, hand_ids_before.size(), battle.discard_count()])
 
 
 # ---------------------------------------------------------------------------

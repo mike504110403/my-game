@@ -17,16 +17,14 @@ class_name BattleState
 ## Everything else (effect execution, status bookkeeping, deck/discard
 ## management) is an implementation detail.
 ##
-## Design note on apply_status: the card/enemy JSON schema (see CardDB)
-## carries only {op, value, target} — there is no "which status" field in
-## the shipped data. To keep the whitelist check meaningful without
-## inventing a new required JSON field, an effect MAY carry an optional
-## "status" key; when absent, the status is inferred from target ("self"
-## -> strength, else -> vulnerable). Every apply_status effect in the
-## current 14-card / 3-enemy dataset targets "self" and has no explicit
-## "status" key, so all of them resolve to strength today — vulnerable
-## becomes reachable the moment a future card sets target to "enemy" (or
-## adds an explicit "status": "vulnerable").
+## Design note on apply_status: which status an apply_status effect grants
+## is carried explicitly by an optional "status" key on the effect/intent
+## dictionary (whitelisted against KNOWN_STATUSES). There is no inference
+## from "target" — target only decides *who* receives the status (self vs.
+## enemy), not *which* status it is. An effect with no "status" key, or one
+## outside the whitelist, is flagged by setup()'s pre-flight scan
+## (_scan_card_statuses / _scan_enemy_statuses) and never crashes at
+## execution time.
 
 const PLAYER_MAX_HP := 70
 const PLAYER_MAX_SAN := 50
@@ -89,6 +87,10 @@ var _rng: RandomNumberGenerator
 ## untouched (caller should not proceed to play_card()/end_turn()).
 func setup(enemy_id: String, rng: RandomNumberGenerator) -> Array[String]:
 	var errors: Array[String] = []
+	if rng == null:
+		errors.append("rng must not be null")
+		return errors
+
 	var db := _card_db()
 	if db == null:
 		errors.append("CardDB autoload not found")
@@ -151,6 +153,11 @@ func play_card(hand_index: int) -> Dictionary:
 	var card_id: String = _hand[hand_index]
 	var card: Dictionary = _get_card(card_id)
 	if card.is_empty():
+		# Trust boundary: a hand id that no longer resolves in CardDB must not
+		# become a dead card stuck in hand forever — discard it like any other
+		# played card and report the failure.
+		_hand.remove_at(hand_index)
+		_discard.append(card_id)
 		return {"ok": false, "reason": "unknown_card"}
 
 	var cost: int = int(card.get("cost", 0))
@@ -259,7 +266,7 @@ func _execute_player_effect(effect: Dictionary) -> Dictionary:
 
 	match op:
 		OP_DAMAGE:
-			return _apply_player_damage(value, target)
+			return _resolve_card_damage(value, target)
 		OP_BLOCK:
 			return _apply_block(value, target)
 		OP_DRAW:
@@ -281,11 +288,16 @@ func _execute_player_effect(effect: Dictionary) -> Dictionary:
 			return {"op": op, "ignored": true}
 
 
-func _apply_player_damage(value: int, target: String) -> Dictionary:
+func _resolve_card_damage(value: int, target: String) -> Dictionary:
 	if target == TARGET_SELF:
-		var before := _player_hp
-		_player_hp = max(0, _player_hp - value)
-		return {"op": OP_DAMAGE, "target": "self", "amount": before - _player_hp}
+		# Self-inflicted damage goes through the same block-then-hp order as
+		# incoming enemy damage — a stacked block should absorb a self-damage
+		# card exactly like it absorbs an enemy hit.
+		var block_absorbed: int = min(_player_block, value)
+		_player_block -= block_absorbed
+		var hp_lost: int = value - block_absorbed
+		_player_hp = max(0, _player_hp - hp_lost)
+		return {"op": OP_DAMAGE, "target": "self", "amount": value, "block_absorbed": block_absorbed, "hp_lost": hp_lost}
 
 	# "enemy" and "all_enemies" are equivalent in Wave 2 (single enemy).
 	var amount := value + _player_strength
@@ -355,6 +367,9 @@ func _execute_enemy_intent(intent: Dictionary) -> Dictionary:
 			return {"op": op, "ignored": true}
 
 
+## Enemy check is intentionally first: if both hp values reach 0 on the same
+## resolution (e.g. a lethal counter-hit lands the instant enemy_hp drops to
+## 0), the outcome is decided as the player's victory, not a defeat.
 func _update_outcome() -> void:
 	if _enemy_hp <= 0:
 		_outcome = OUTCOME_VICTORY
@@ -403,10 +418,10 @@ func _draw_cards(n: int) -> int:
 	return drawn
 
 
-func _shuffle(arr: Array) -> void:
+func _shuffle(arr: Array[String]) -> void:
 	for i in range(arr.size() - 1, 0, -1):
 		var j: int = _rng.randi_range(0, i)
-		var tmp = arr[i]
+		var tmp: String = arr[i]
 		arr[i] = arr[j]
 		arr[j] = tmp
 
@@ -417,13 +432,7 @@ func _shuffle(arr: Array) -> void:
 # ---------------------------------------------------------------------------
 
 func _resolve_status_name(effect: Dictionary) -> String:
-	var explicit := String(effect.get("status", ""))
-	if explicit != "":
-		return explicit
-	var target := String(effect.get("target", TARGET_SELF))
-	if target == TARGET_SELF:
-		return STATUS_STRENGTH
-	return STATUS_VULNERABLE
+	return String(effect.get("status", ""))
 
 
 func _is_known_status(name: String) -> bool:
@@ -444,6 +453,7 @@ func _scan_card_statuses(card: Dictionary, errors: Array[String]) -> void:
 func _scan_enemy_statuses(enemy: Dictionary, errors: Array[String]) -> void:
 	for intent in (enemy.get("intent_pattern", []) as Array):
 		if not (intent is Dictionary):
+			errors.append("enemy '%s': intent_pattern entry is not a dictionary" % enemy.get("id", "?"))
 			continue
 		if String(intent.get("op", "")) != OP_APPLY_STATUS:
 			continue

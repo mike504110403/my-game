@@ -20,6 +20,9 @@ const BattleState := preload("res://src/battle/battle_state.gd")
 
 var _battle: BattleState
 var _enemy_id := ""
+var _enemy_max_hp := 0
+var _setup_failed := false
+var _setup_errors: Array = []
 
 
 func _ready() -> void:
@@ -35,6 +38,14 @@ func _ready() -> void:
 	var errors: Array = _battle.setup(_enemy_id, rng)
 	if not errors.is_empty():
 		push_error("BattleState.setup() failed: %s" % str(errors))
+		_setup_failed = true
+		_setup_errors = errors
+	else:
+		# Cache max_hp once — _refresh() runs every button press and has no
+		# reason to round-trip through CardDB on each call for a value that
+		# never changes during a battle.
+		var enemy_data: Dictionary = CardDB.get_enemy(_enemy_id)
+		_enemy_max_hp = int(enemy_data.get("max_hp", 0))
 
 	_end_turn_button.text = tr("ui.battle.end_turn")
 	_back_button.text = tr("ui.battle.back")
@@ -56,27 +67,33 @@ func _on_card_pressed(hand_index: int) -> void:
 
 
 func _refresh() -> void:
+	if _setup_failed:
+		_hand_container.visible = false
+		_end_turn_button.visible = false
+		_outcome_label.visible = true
+		_outcome_label.text = "Battle setup failed: %s" % str(_setup_errors)
+		_back_button.visible = true
+		return
+
 	_hp_label.text = tr("ui.battle.hp") % [_battle.player_hp(), BattleState.PLAYER_MAX_HP]
 	_san_label.text = tr("ui.battle.san") % [_battle.player_san(), BattleState.PLAYER_MAX_SAN]
 	_energy_label.text = tr("ui.battle.energy") % [_battle.energy(), BattleState.PLAYER_MAX_ENERGY]
 	_block_label.text = tr("ui.battle.block") % _battle.player_block()
 
-	var enemy_data: Dictionary = CardDB.get_enemy(_enemy_id)
-	var enemy_max_hp: int = int(enemy_data.get("max_hp", 0))
-	_enemy_hp_label.text = tr("ui.battle.enemy_hp") % [_battle.enemy_hp(), enemy_max_hp]
+	_enemy_hp_label.text = tr("ui.battle.enemy_hp") % [_battle.enemy_hp(), _enemy_max_hp]
 	_intent_label.text = _intent_text(_battle.enemy_intent())
 
 	_deck_discard_label.text = tr("ui.battle.deck_discard") % [_battle.deck_count(), _battle.discard_count()]
 
 	_rebuild_hand_buttons()
 
-	var over := _battle.outcome() != "ongoing"
+	var over := _battle.outcome() != BattleState.OUTCOME_ONGOING
 	_end_turn_button.visible = not over
 	_hand_container.visible = not over
 	_outcome_label.visible = over
 	_back_button.visible = over
 	if over:
-		_outcome_label.text = tr("ui.battle.victory") if _battle.outcome() == "victory" else tr("ui.battle.defeat")
+		_outcome_label.text = tr("ui.battle.victory") if _battle.outcome() == BattleState.OUTCOME_VICTORY else tr("ui.battle.defeat")
 
 
 func _intent_text(intent: Dictionary) -> String:
@@ -85,9 +102,9 @@ func _intent_text(intent: Dictionary) -> String:
 	var op := String(intent.get("op", ""))
 	var value := int(intent.get("value", 0))
 	match op:
-		"damage":
+		BattleState.OP_DAMAGE:
 			return tr("ui.battle.intent_damage") % value
-		"san_damage":
+		BattleState.OP_SAN_DAMAGE:
 			return tr("ui.battle.intent_san") % value
 		_:
 			return tr("ui.battle.intent_unknown")
@@ -95,6 +112,7 @@ func _intent_text(intent: Dictionary) -> String:
 
 func _rebuild_hand_buttons() -> void:
 	for child in _hand_container.get_children():
+		_hand_container.remove_child(child)
 		child.queue_free()
 
 	var hand: Array = _battle.hand()

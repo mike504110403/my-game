@@ -41,7 +41,6 @@ const UI_TRANSLATION_KEYS: Array[String] = [
 	"ui.main_menu.title",
 	"ui.main_menu.start",
 	"ui.main_menu.quit",
-	"ui.battle.placeholder",
 	"ui.battle.back",
 	"ui.battle.hp",
 	"ui.battle.san",
