@@ -21,9 +21,9 @@
   {
     "id": "shoggoth_spawn",
     "name_key": "enemy.shoggoth_spawn.name",
-    "max_hp": 70,
+    "max_hp": 55,
     "intent_pattern": [
-      { "op": "damage", "value": 14 },
+      { "op": "damage", "value": 12 },
       { "op": "san_damage", "value": 2 }
     ]
   },

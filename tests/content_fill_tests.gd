@@ -21,6 +21,7 @@ func run(check: Callable) -> void:
 	_test_card_pool_composition(check)
 	_test_starter_deck_totals_ten(check)
 	_test_madness_cards_never_have_starter_count(check)
+	_test_starter_count_validation_wired_into_validate_cards(check)
 
 
 func _new_rng(seed_value: int) -> RandomNumberGenerator:
@@ -90,6 +91,20 @@ func _test_all_cards_playable(check: Callable) -> void:
 		var result: Dictionary = battle.play_card(idx)
 		check.call(result.get("ok", false), "content fill: play_card('%s') returns ok:true (got %s)" % [card_id, str(result)])
 
+		## Fix item 9: ok:true alone doesn't prove every effect on the card
+		## actually executed — _execute_player_effect() and _apply_status()
+		## both return {"ignored": true, ...} for an unknown op/status instead
+		## of failing play_card() outright (see battle_state.gd:402/459), so a
+		## typo'd op or status on any of the 32 cards would silently no-op
+		## while this loop still reports ok:true. Scanning every returned
+		## event for an "ignored" key catches that class of schema drift.
+		var events: Array = result.get("events", [])
+		var ignored_events: Array = []
+		for event in events:
+			if (event as Dictionary).has("ignored"):
+				ignored_events.append(event)
+		check.call(ignored_events.is_empty(), "content fill: play_card('%s')'s events contain no 'ignored' entries (got %s)" % [card_id, str(events)])
+
 
 # ---------------------------------------------------------------------------
 # Full-enemy-fightable: every enemy in the roster, three end_turn() rounds
@@ -116,9 +131,22 @@ func _test_all_enemies_fightable(check: Callable) -> void:
 				break
 			battle.end_turn()
 
-		check.call(battle.player_hp() >= 0, "content fill: enemy '%s' — player_hp() never goes negative after 3 rounds (got %d)" % [enemy_id, battle.player_hp()])
-		check.call(battle.enemy_hp() >= 0, "content fill: enemy '%s' — enemy_hp() never goes negative after 3 rounds (got %d)" % [enemy_id, battle.enemy_hp()])
-		check.call(battle.player_san() >= 0, "content fill: enemy '%s' — player_san() never goes negative after 3 rounds (got %d)" % [enemy_id, battle.player_san()])
+		## Fix item 8: the three `>= 0` assertions this replaced were a fake
+		## guard — they only proved BattleState's own hp/san clamps never go
+		## negative (true by construction: _absorb_incoming_damage() and
+		## _apply_san_damage() both max(0, ...) internally), which holds even
+		## if an enemy's intent_pattern dealt zero damage. Every one of the 9
+		## rosters' intent_pattern first 3 steps includes at least one
+		## "damage" op (checked against data/enemies.json), so 3 unblocked
+		## end_turn() rounds must actually cost the player hp — that's what
+		## is asserted below instead.
+		## Mutation drill (brief acceptance criterion 3-i): zero out any one
+		## enemy's intent_pattern values in data/enemies.json — that enemy's
+		## assertion(s) below go red (hp/san stay pinned at max).
+		check.call(battle.player_hp() < battle.player_max_hp(), "content fill: enemy '%s' — 3 unblocked rounds actually damage the player (hp %d, max %d)" % [enemy_id, battle.player_hp(), battle.player_max_hp()])
+
+		if ["shoggoth_spawn", "brine_witch", "whisper_swarm", "abyssal_high_priest"].has(enemy_id):
+			check.call(battle.player_san() < BattleState.PLAYER_MAX_SAN, "content fill: enemy '%s' — 3 unblocked rounds actually drain SAN (san %d, max %d)" % [enemy_id, battle.player_san(), BattleState.PLAYER_MAX_SAN])
 
 
 # ---------------------------------------------------------------------------
@@ -163,3 +191,45 @@ func _test_madness_cards_never_have_starter_count(check: Callable) -> void:
 		if String(card.get("type", "")) == "madness":
 			var starter_count := int(card.get("starter_count", 0))
 			check.call(starter_count == 0, "content fill: madness card '%s' has starter_count 0 (got %d)" % [card.get("id", "?"), starter_count])
+
+
+## Fix item 10: run_tests.gd's _test_validate_starter_count_rejects_bad_values()
+## calls CardDB._validate_card_starter_count() directly — a fake guard, since
+## it never exercises the real call site (card_db.gd's _validate_cards(),
+## which loops every loaded card and calls _validate_card_starter_count() at
+## its per-card "where" line). Deleting that call site would leave the
+## direct-call test green while validate() itself silently stopped catching
+## bad starter_count data. This test instead white-box-injects a fixture
+## card straight into CardDB's loaded _cards/_card_order (the same
+## legitimate white-box pattern content_fill_tests.gd already uses via
+## _force_hand_to_contain) and drives it through _validate_cards() itself,
+## so it actually exercises the wiring.
+## Mutation drill (brief acceptance criterion 3-ii): comment out
+## `_validate_card_starter_count(errors, where, card)` in card_db.gd's
+## _validate_cards() — this test goes red (errors stays empty) while the
+## fixture card is otherwise schema-legal in every other respect.
+func _test_starter_count_validation_wired_into_validate_cards(check: Callable) -> void:
+	var db = Engine.get_main_loop().root.get_node("CardDB")
+	db.validate()  # ensure _load() has populated _cards / _card_order
+
+	var fixture_id := "__wave4a_fix_starter_count_fixture__"
+	db._cards[fixture_id] = {
+		"id": fixture_id,
+		"name_key": "card.strike.name",
+		"desc_key": "card.strike.desc",
+		"cost": 1,
+		"type": "attack",
+		"rarity": "common",
+		"san_cost": 0,
+		"starter_count": -1,
+		"effects": [{ "op": "damage", "value": 1, "target": "enemy" }],
+	}
+	db._card_order.append(fixture_id)
+
+	var errors: Array = []
+	db._validate_cards(errors)
+
+	db._card_order.erase(fixture_id)
+	db._cards.erase(fixture_id)
+
+	check.call(not errors.is_empty(), "content fill: _validate_cards() (the real per-card loop that calls _validate_card_starter_count at its call site) flags an injected card with starter_count -1 (got errors: %s)" % str(errors))

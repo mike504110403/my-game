@@ -120,19 +120,20 @@
     "rarity": "uncommon",
     "san_cost": 0,
     "effects": [
-      { "op": "damage", "value": 8, "target": "all_enemies" }
+      { "op": "damage", "value": 8, "target": "all_enemies" },
+      { "op": "apply_status", "value": 1, "target": "enemy", "status": "vulnerable" }
     ]
   },
   {
     "id": "blood_offering",
     "name_key": "card.blood_offering.name",
     "desc_key": "card.blood_offering.desc",
-    "cost": 1,
+    "cost": 0,
     "type": "attack",
     "rarity": "rare",
     "san_cost": 1,
     "effects": [
-      { "op": "damage", "value": 9, "target": "enemy" }
+      { "op": "damage", "value": 5, "target": "enemy" }
     ]
   },
   {
@@ -189,12 +190,12 @@
     "id": "ward_of_ash",
     "name_key": "card.ward_of_ash.name",
     "desc_key": "card.ward_of_ash.desc",
-    "cost": 1,
+    "cost": 0,
     "type": "skill",
     "rarity": "common",
     "san_cost": 0,
     "effects": [
-      { "op": "block", "value": 6, "target": "self" }
+      { "op": "block", "value": 4, "target": "self" }
     ]
   },
   {
@@ -218,7 +219,8 @@
     "rarity": "uncommon",
     "san_cost": 0,
     "effects": [
-      { "op": "draw", "value": 3, "target": "self" }
+      { "op": "draw", "value": 2, "target": "self" },
+      { "op": "block", "value": 5, "target": "self" }
     ]
   },
   {
@@ -249,12 +251,12 @@
     "id": "pact_of_whispers",
     "name_key": "card.pact_of_whispers.name",
     "desc_key": "card.pact_of_whispers.desc",
-    "cost": 1,
+    "cost": 0,
     "type": "skill",
     "rarity": "rare",
     "san_cost": 1,
     "effects": [
-      { "op": "draw", "value": 3, "target": "self" }
+      { "op": "draw", "value": 2, "target": "self" }
     ]
   },
   {

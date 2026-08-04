@@ -513,15 +513,15 @@ func _play_all_cards_until_decided(battle: BattleState, max_rounds: int) -> int:
 
 
 func _test_integration_full_run_reaches_victory(check: Callable) -> void:
-	# Seed 9 re-found by search after Wave 4a's 32-card pool / 9-enemy roster
-	# / 10-card starter deck landed (the old seed 568 no longer clears the
-	# run against the new, tougher general enemies). With an alternating
-	# choose(0)/skip(-1) reward policy and a "spend everything each turn"
-	# battle strategy, this seed clears all 9 encounters (including the
-	# boss) and picks up 2 relics along the way — exercising choose_reward
-	# (both a pick and a skip), relic grants, hp/san carryover, and the
-	# boss/victory rule, all through RunState's public seam only.
-	var run := _new_run(9)
+	# Seed 1 re-found by search after the Wave 4a fix round rebalanced 5 cards
+	# and shoggoth_spawn downward (the previous seed 9 no longer clears the
+	# run with the weakened decks). With an alternating choose(0)/skip(-1)
+	# reward policy and a "spend everything each turn" battle strategy, this
+	# seed clears all 9 encounters (including the boss) and picks up 2
+	# relics along the way — exercising choose_reward (both a pick and a
+	# skip), relic grants, hp/san carryover, and the boss/victory rule, all
+	# through RunState's public seam only.
+	var run := _new_run(1)
 	var starting_size: int = run.deck_ids().size()
 	var reward_pick_next := true
 
