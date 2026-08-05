@@ -159,8 +159,8 @@ func validate() -> Array:
 		var source := String(item.get("source_ending", ""))
 		if source == "":
 			errors.append("%s: missing source_ending" % where)
-		elif not source.begins_with("ending_") and source != "death":
-			errors.append("%s: source_ending '%s' does not look like an ending id (expected 'ending_*' or 'death')" % [where, source])
+		elif not source.begins_with("ending_"):
+			errors.append("%s: source_ending '%s' does not look like an ending id (expected 'ending_*')" % [where, source])
 
 		var effects: Variant = item.get("effects", null)
 		if not (effects is Array) or (effects as Array).is_empty():

@@ -34,7 +34,7 @@ extends RefCounted
 ## This is a content-shape guard, not a rule-engine test: it guards exactly
 ## the placeholder-content reachability claims the P1 fix brief requires —
 ## that the default start can reach ev_madness_onset, that it can end at
-## 'death', 'ending_madness', and 'ending_calm', that ev_ritual's 'insight'
+## 'ending_death', 'ending_madness', and 'ending_calm', that ev_ritual's 'insight'
 ## choice can become visible (san <= its san_max) at some reachable state,
 ## and that 'ending_calm' cannot be reached in fewer than 4 choices.
 ## EventState's rule logic itself (gating, clamping, settlement order,
@@ -56,8 +56,8 @@ func run(check: Callable) -> void:
 		"reachability: default start (no config) can reach 'ev_madness_onset' (%d states explored)" % result.get("explored", 0)
 	)
 	check.call(
-		result.get("reached_endings", {}).has("death"),
-		"reachability: default start (no config) can end the run at 'death'"
+		result.get("reached_endings", {}).has("ending_death"),
+		"reachability: default start (no config) can end the run at 'ending_death'"
 	)
 	check.call(
 		result.get("reached_endings", {}).has("ending_madness"),

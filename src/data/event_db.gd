@@ -62,7 +62,7 @@ const EFFECTS_KEYS: Array[String] = ["hp", "san", "add_item", "remove_item", "se
 ## (a forced transition to a nonexistent event/ending) instead of a caught
 ## load-time error.
 const REQUIRED_MADNESS_EVENT_ID := "ev_madness_onset"
-const REQUIRED_DEATH_ENDING_ID := "death"
+const REQUIRED_DEATH_ENDING_ID := "ending_death"
 
 ## ending.tone whitelist — ending.gd reads this to pick its victory/defeat
 ## sfx instead of pattern-matching the ending id (see fix brief item T2).

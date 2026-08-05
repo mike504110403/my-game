@@ -354,12 +354,12 @@ func _test_effect_ending_sets_outcome(check: Callable) -> void:
 ## MAJOR mutation target (brief acceptance criterion 3, ★2): removing the
 ## hp<=0 forced-death check in EventState._resolve_transition() turns this
 ## red — the run would instead follow 'scrape's declared goto to ev_finale
-## with outcome() still empty, instead of ending at "death".
+## with outcome() still empty, instead of ending at "ending_death".
 func _test_forced_death_on_hp_zero_overrides_declared_goto(check: Callable) -> void:
 	var state := _new_state({"entry_event": "ev_ritual", "start_hp": 15, "max_hp": 70})
 	var result: Dictionary = state.choose(_choice_index(state.current_event(), "scrape"))
 	check.call(state.hp() == 0, "forced death: hp clamps to 0 from the -20 hp effect")
-	check.call(state.outcome() == "death", "forced death: outcome() becomes 'death', not 'ev_finale' (scrape's declared goto)")
+	check.call(state.outcome() == "ending_death", "forced death: outcome() becomes 'ending_death', not 'ev_finale' (scrape's declared goto)")
 	check.call(String(result.get("applied", {}).get("transition", "")) == "forced_death", "forced death: applied.transition reports 'forced_death'")
 	check.call(state.current_event().is_empty(), "forced death: current_event() is empty once the run has ended")
 
@@ -513,7 +513,7 @@ func _test_priority_hp_before_san_when_both_hit_zero(check: Callable) -> void:
 	var state := _new_state({"entry_event": "ev_finale", "start_hp": 25, "start_san": 25})
 	var result: Dictionary = state.choose(_choice_index(state.current_event(), "grapple"))
 	check.call(state.hp() == 0 and state.san() == 0, "priority setup: 'grapple' clamps both hp and san to 0 from start 25")
-	check.call(state.outcome() == "death", "priority: hp==0 wins over san==0 when both hit zero on the same choice")
+	check.call(state.outcome() == "ending_death", "priority: hp==0 wins over san==0 when both hit zero on the same choice")
 	check.call(String(result.get("applied", {}).get("transition", "")) == "forced_death", "priority: applied.transition reports 'forced_death', not 'forced_madness'")
 
 
@@ -526,7 +526,7 @@ func _test_priority_forced_death_overrides_declared_ending(check: Callable) -> v
 	var result: Dictionary = state.choose(_choice_index(state.current_event(), "grapple"))
 	check.call(state.hp() == 0, "priority setup: hp clamps to 0 from start 25")
 	check.call(state.san() == 50, "priority setup: san (80 - 30) stays above 0, so only hp forces a transition")
-	check.call(state.outcome() == "death", "priority: forced death overrides 'grapple's declared ending 'ending_calm'")
+	check.call(state.outcome() == "ending_death", "priority: forced death overrides 'grapple's declared ending 'ending_calm'")
 	check.call(String(result.get("applied", {}).get("transition", "")) == "forced_death", "priority: applied.transition reports 'forced_death'")
 
 
@@ -688,7 +688,7 @@ func _test_integration_walkthrough_normal_ending(check: Callable) -> void:
 func _test_integration_walkthrough_death_ending(check: Callable) -> void:
 	var state := _new_state({"start_hp": 12, "entry_event": "ev_ritual"}, 7)
 	state.choose(_choice_index(state.current_event(), "scrape"))
-	check.call(state.outcome() == "death", "walkthrough (death): a low-hp 'scrape' ends the run at 'death'")
+	check.call(state.outcome() == "ending_death", "walkthrough (death): a low-hp 'scrape' ends the run at 'ending_death'")
 	check.call(state.hp() == 0, "walkthrough (death): hp is 0 at the death ending")
 
 

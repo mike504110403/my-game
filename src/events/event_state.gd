@@ -72,7 +72,7 @@ const DEFAULT_MAX_SAN := 50
 ## EventDB.REQUIRED_MADNESS_EVENT_ID / REQUIRED_DEATH_ENDING_ID), so by the
 ## time a validated dataset reaches this class both are guaranteed to exist.
 const MADNESS_ONSET_EVENT_ID := "ev_madness_onset"
-const DEATH_ENDING_ID := "death"
+const DEATH_ENDING_ID := "ending_death"
 const IN_MADNESS_FLAG := "in_madness"
 
 const TRANSITION_GOTO := "goto"

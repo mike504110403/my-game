@@ -161,7 +161,7 @@ func _test_all_endings_composition() -> void:
 	var ids: Array = []
 	for ending in endings:
 		ids.append(String(ending.get("id", "")))
-	_check(ids.has("death"), "all_endings() includes the required 'death' ending")
+	_check(ids.has("ending_death"), "all_endings() includes the required 'ending_death' ending")
 
 
 func _test_get_event_returns_independent_copy() -> void:
@@ -312,7 +312,7 @@ func _test_validate_rejects_goto_and_ending_both_present() -> void:
 	_event_db._events["ev_fixture_goto_and_ending"] = {
 		"id": "ev_fixture_goto_and_ending",
 		"text_key": "ev_start.text",
-		"choices": [{"id": "c", "text_key": "ev_start.text", "effects": {"goto": "ev_start", "ending": "death"}}],
+		"choices": [{"id": "c", "text_key": "ev_start.text", "effects": {"goto": "ev_start", "ending": "ending_death"}}],
 	}
 	_event_db._event_order.append("ev_fixture_goto_and_ending")
 
@@ -351,15 +351,15 @@ func _test_validate_rejects_missing_required_madness_event() -> void:
 
 
 func _test_validate_rejects_missing_required_death_ending() -> void:
-	_event_db._endings.erase("death")
-	_event_db._ending_order.erase("death")
+	_event_db._endings.erase("ending_death")
+	_event_db._ending_order.erase("ending_death")
 
 	var errors: Array = _event_db.validate()
 	var found := false
 	for e in errors:
-		if String(e).find("'death'") != -1 and String(e).find("missing") != -1:
+		if String(e).find("'ending_death'") != -1 and String(e).find("missing") != -1:
 			found = true
-	_check(found, "validate() flags a missing required ending ('death')")
+	_check(found, "validate() flags a missing required ending ('ending_death')")
 
 	_event_db.reload()
 

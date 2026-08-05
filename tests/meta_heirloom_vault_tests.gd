@@ -37,6 +37,7 @@ func run(check: Callable) -> void:
 	_test_validate_rejects_start_item_missing_item_key(check)
 	_test_validate_rejects_effect_value_non_integer(check)
 	_test_validate_rejects_source_ending_bad_format(check)
+	_test_validate_rejects_bare_legacy_death_source_ending(check)
 	_test_validate_rejects_missing_name_key(check)
 	_test_validate_rejects_missing_desc_key(check)
 	_test_validate_rejects_infinite_effect_value(check)
@@ -293,6 +294,35 @@ func _test_validate_rejects_source_ending_bad_format(check: Callable) -> void:
 		if String(e).find("does not look like an ending id") != -1:
 			found = true
 	check.call(found, "validate() flags a source_ending that doesn't look like a real ending id")
+
+	vault.reload()
+
+
+## Regression guard for P2b debt item #2: heirloom_vault.gd used to carry an
+## escape hatch (`source != "death"`) tolerating the pre-rename bare "death"
+## ending id alongside the "ending_*" whitelist. Now that endings.json's
+## death ending is itself renamed to "ending_death", that escape hatch is
+## gone and validate() must flag a bare "death" source_ending like any other
+## non-"ending_*" string — this is exactly the mutation the deleted escape
+## hatch used to let slip through silently.
+func _test_validate_rejects_bare_legacy_death_source_ending(check: Callable) -> void:
+	var vault := HeirloomVault.new()
+	vault.validate()
+	vault._items["fixture_legacy_death_source"] = {
+		"id": "fixture_legacy_death_source",
+		"name_key": "heirloom.pallid_mask.name",
+		"desc_key": "heirloom.pallid_mask.desc",
+		"source_ending": "death",
+		"effects": [{"op": "max_hp", "value": 1}],
+	}
+	vault._item_order.append("fixture_legacy_death_source")
+
+	var errors := vault.validate()
+	var found := false
+	for e in errors:
+		if String(e).find("fixture_legacy_death_source") != -1 and String(e).find("does not look like an ending id") != -1:
+			found = true
+	check.call(found, "validate() flags the pre-rename bare 'death' source_ending now that the escape hatch is removed (expected 'ending_*')")
 
 	vault.reload()
 
