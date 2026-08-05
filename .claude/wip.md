@@ -1,15 +1,19 @@
-# WIP — Sanity Toll（更新：2026-08-05 P1+P2a 完成）
+# WIP — Sanity Toll（更新：2026-08-05 收斂點 #3）
 
-> 新 session 從這份文件接手。共識見 `CLAUDE.md`（已改寫為轉向後定義）+ `docs/adr/`（0006 是轉向決策，取代 0002/0005）。
+> 新 session 從這份文件接手；Mike 喊「繼續」= 從「接手順序」第一條做起。共識見 `CLAUDE.md` + `docs/adr/`（0006 轉向）。
+
+## 接手順序（依序做，別跳）
+
+1. **收完 P2b 整合債 #3**：`feature/meta-wiring` HEAD `c013d42` 是**紅色 WIP**（收斂時中斷）。狀態：方案 A（MemoryTree/HeirloomVault 拆 validate_data()/validate_translations()，比照 EventDB）做到一半——heirloom_vault 已拆、**memory_tree.gd 還沒拆**（4 條紅測試都在等它）、main_menu 三重閘門與 gate 測試、export_smoke 三模組斷言已先寫好。重派工人（或喚醒 meta-wiring-worker）從此續作：補 memory_tree 拆分 → 全綠 → 變異（把 translations 檢查併回 validate_data → export_smoke 中立目錄必紅）→ 正式 commit。
+2. **P2b 全量驗收**（工人先前回報在 c013d42 的 parent 917eb74，含 10 commit 全內容）：親跑全套 + export_smoke（中立目錄！repo 內跑會被哨兵攔）+ 自做變異抽查（先前 3★ 是結算寫入/開局套用/insight_always；抽別的，例如 peek 扣 charge 或 grant 去重）→ code-reviewer（prompt 必帶「SendMessage 回 main 帶 summary，idle 不算回報」句式）→ 修正輪若有 → merge dev。**merge 衝突預告**：translations 的 .translation 二進位必衝突——合完 CSV 後刪掉兩個 .translation 再 `--import` 強制重編（Godot 只認 CSV hash，直接蓋檔它不察覺，本專案踩過）。
+3. **P3 轉錄工人**：素材全在 dev——劇本 `docs/story/c-line-script.md`（25 事件雙語 + 機制標注 + 文末轉錄注意事項）、插圖 `assets/art/events/`（25 張，manifest-events.json 可重生）。brief 要點：劇本機械轉錄成 events.json/endings.json/strings.csv（轉錄規則在劇本檔頭）、接 art 欄位、`--import` 補 .import 全 commit、**reachability 窮舉重跑**（三結局預設開局可達、ending_calm 最短路徑預期 ≥6、洞見至少一處窮舉內可見——閾值要按新內容實測後定案寫死）、SAN 總帳對照劇本；沿用全部既有 brief 紀律（張力回報、變異逐規則、export_smoke）。
+4. **P3 關卡：Mike 玩《霧港》demo**（mac 打包流程見下方備忘）→ 手感回饋 → 過了才進 P4（擴 A 規模）。
 
 ## 現況快照
 
-- **dev HEAD：P1+P2a 雙 merge + 殘酷條款/收尾 commit**（未推，推前問 Mike），working tree 乾淨，全套測試綠（300+ 條，含 meta 四模組）。
-- **P1 事件引擎完成**（四輪 review：BLOCKER 匯出版閘門 + grapple 捷徑等全數修畢）：EventDB（validate_data/validate_translations 拆分）+ EventState（gating/effects/強制轉場/呼叫矩陣）+ 事件/結局場景 + 5 佔位事件（三結局從預設開局可達，reachability 窮舉守護含最短路徑 ≥4）。戰鬥系統已刪除。
-- **P2a 局外成長核心完成**（三輪 review）：SaveStore（原子寫/損壞隔離/源碼文字守護）+ MemoryTree 12 節點 + HeirloomVault 3 件 + 記憶點公式。
-- **新工具**：`tools/export_smoke.gd`——匯出 pck 煙霧驗證含環境自證哨兵（防 CWD 污染假綠），**P5 上傳前必跑**；用法見檔頭。
-- Mike 已裁定：強制轉場優先於宣告結局（殘酷保留，已入 CLAUDE.md）；技能樹經濟與 SAN 稀釋兩題暫按大腦建議（樹照完整版定價、SAN 數值延到 P4 用數據調）。
-
+- **dev**：docs/story 劇本兩份 + 25 張事件插圖已 commit；與 origin 同步狀態見 git（收斂時已推）。全套測試在 dev 綠。
+- **feature/meta-wiring**：`c013d42` 紅 WIP（如上）；其 parent `917eb74` 之前的 10 commit 是完整已自驗的 P2b 主體（工人回報含 3★ 變異與 export_smoke PASS 證據，但**未經大腦驗收與 review**）。
+- 工人/reviewer 全收掉，無 agent 在跑。美術 API 累計約 $3.2。
 ## P 波計畫（轉向後）
 
 1. ~~P1 事件引擎 + 刪戰鬥~~ ✅ 完成（brief: p1-event-engine + -fix）：EventDB（data/events.json schema：id/art/text_key/choices[{text_key, requires{san_min/san_max/item/flag}, effects{hp/san/item/flag/goto}}]）+ EventState 純邏輯（資源/旗標/事件鏈推進/結局判定/RNG 注入）+ 事件卡 UI 場景（大圖 + 文字 + 選項鈕）+ 刪除 battle/run 舊系統與測試。佔位 5 個測試事件。
