@@ -101,6 +101,9 @@ func _initialize() -> void:
 	var main_menu_open_apply_tests = load("res://tests/main_menu_open_apply_tests.gd").new()
 	main_menu_open_apply_tests.run(Callable(self, "_check"))
 
+	var event_peek_ui_tests = load("res://tests/event_peek_ui_tests.gd").new()
+	event_peek_ui_tests.run(Callable(self, "_check"))
+
 	var sfx_wiring_tests = load("res://tests/sfx_wiring_tests.gd").new()
 	sfx_wiring_tests.run(Callable(self, "_check"))
 
