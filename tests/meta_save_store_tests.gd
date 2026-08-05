@@ -50,7 +50,8 @@ func run(check: Callable) -> void:
 
 	_test_save_is_atomic_via_tmp_then_rename(check)
 	_test_save_replaces_poisoned_target_file(check)
-	_test_save_overwrites_existing_target_without_removing_it_first(check)
+	_test_save_source_never_calls_remove_on_target_path(check)
+	_test_save_overwrites_existing_target_by_rename(check)
 	_test_save_aborts_on_write_error_without_renaming(check)
 
 	_test_reset_removes_save_file(check)
@@ -93,6 +94,22 @@ func _read_raw(path: String) -> String:
 	var text := f.get_as_text()
 	f.close()
 	return text
+
+
+## Extracts the text of a single top-level function from GDScript source,
+## from `func_signature` up to (but not including) the next line that
+## starts a new top-level function ("\nfunc "). Top-level functions in this
+## codebase's style are never indented, so a bare "\nfunc " is an
+## unambiguous "next function starts here" marker. Returns "" if
+## `func_signature` isn't found.
+func _extract_function_body(source: String, func_signature: String) -> String:
+	var start := source.find(func_signature)
+	if start == -1:
+		return ""
+	var next := source.find("\nfunc ", start + func_signature.length())
+	if next == -1:
+		return source.substr(start)
+	return source.substr(start, next - start)
 
 
 # ---------------------------------------------------------------------------
@@ -424,14 +441,34 @@ func _test_save_replaces_poisoned_target_file(check: Callable) -> void:
 	_cleanup(path)
 
 
-## ★ Review fix #1: save() must overwrite an existing target via
-## DirAccess.rename() directly — NOT remove(_path) then rename(). Checking
-## before/after file state alone can't distinguish the two strategies (both
-## end with the target holding the new content), so this asserts on the
-## actual sequence of fs operations save() performed via `_op_log`: a
-## mutation that reintroduces a `dir.remove(_path)` step before the rename
-## is exactly what this is built to catch.
-func _test_save_overwrites_existing_target_without_removing_it_first(check: Callable) -> void:
+## ★ Review fix #1 (re-fixed after a review round found the first version
+## vacuous): save() must overwrite an existing target via DirAccess.rename()
+## directly — NOT remove(_path) then rename(). The first version of this
+## guard asserted on `_op_log`, which is populated by the very code under
+## test — a mutation that reintroduces a bare `dir.remove(_path)` WITHOUT
+## also adding a matching `_op_log.append(...)` call (exactly what
+## reverting to the old pre-_op_log code looks like) sails through
+## undetected, since the self-report simply never mentions it. Verified
+## empirically: adding a bare `dir.remove(_path)` back in kept the whole
+## suite green.
+##
+## Fixed by reading save_store.gd's own SOURCE TEXT instead — a reference
+## independent of what the running code chooses to report about itself,
+## the same "compare against an independent source" principle behind this
+## repo's CSV-vs-compiled-.translation dual-source check in event_db.gd.
+## Scoped to just the save() function body (not the whole file) so the
+## legitimate `dir.remove(_path)` calls in reset()/_quarantine_corrupt()
+## don't trip it.
+func _test_save_source_never_calls_remove_on_target_path(check: Callable) -> void:
+	var source := _read_raw("res://src/meta/save_store.gd")
+	check.call(source != "", "loaded save_store.gd's own source text for the independent-of-runtime guard below")
+
+	var save_body := _extract_function_body(source, "func save(data: Dictionary) -> bool:")
+	check.call(save_body != "", "located save()'s function body within save_store.gd's source")
+	check.call(save_body.find("remove(_path)") == -1, "save()'s source text never calls remove(_path) directly — the tmp+rename atomic-write design forbids removing the target path at all, and this reads the actual source rather than trusting the code's own self-reported op log")
+
+
+func _test_save_overwrites_existing_target_by_rename(check: Callable) -> void:
 	var path := _make_path()
 	_cleanup(path)
 	_write_raw(path, "OLD_CONTENT_BEFORE_OVERWRITE")
@@ -446,34 +483,32 @@ func _test_save_overwrites_existing_target_without_removing_it_first(check: Call
 	var reloaded := store.load()
 	check.call(int(reloaded.get("memory_points", -1)) == 21, "the overwritten target holds the fresh payload")
 
-	var removed_target := false
-	for op in store._op_log:
-		if String(op).begins_with("remove:") and String(op).find(path) != -1:
-			removed_target = true
-	check.call(not removed_target, "save()'s fs-operation log never records a remove() of the target path — the overwrite goes through rename() alone")
-
 	_cleanup(path)
 
 
-## ★ Review fix #2: if the tmp write itself reports an I/O error, save()
-## must discard the tmp file and refuse to rename it onto the real path.
-## GDScript's FileAccess has no clean way to force a genuine disk error in
-## a headless test, so this drives the check through the test-only
-## `_debug_force_write_error` seam (see save_store.gd's header comment on
-## it) — the assertions below are exactly what a mutation deleting the
-## `if write_err != OK: ...` block would turn red on.
+## ★ Review fix #2 (re-fixed): the original version faked the error via a
+## `_debug_force_write_error` boolean, which meant `f.get_error()`'s
+## return value was thrown away and replaced — the line existed but wasn't
+## actually load-bearing to the assertion. Re-done via a `_debug_tmp_open_mode`
+## seam instead: forcing the tmp file open in READ mode (after pre-seeding
+## it, since opening a nonexistent path in READ mode fails outright) makes
+## the subsequent store_string() call genuinely fail inside the engine, so
+## `f.get_error()` now has to actually observe and report a real
+## ERR_FILE_CANT_WRITE for this test to pass — deleting that line (or the
+## `if write_err != OK` check after it) is what turns this red.
 func _test_save_aborts_on_write_error_without_renaming(check: Callable) -> void:
 	var path := _make_path()
 	_cleanup(path)
 	_write_raw(path, "ORIGINAL_UNTOUCHED_CONTENT")
+	_write_raw(path + ".tmp", "PRESEEDED_SO_READ_OPEN_SUCCEEDS")
 
 	var store := SaveStore.new(path)
-	store._debug_force_write_error = true
+	store._debug_tmp_open_mode = FileAccess.READ
 	var data := store.default_data()
 	data["memory_points"] = 99
 	var ok := store.save(data)
 
-	check.call(not ok, "save() returns false when the tmp write reports an I/O error")
+	check.call(not ok, "save() returns false when the tmp write reports a genuine engine I/O error (READ-mode handle)")
 	check.call(not FileAccess.file_exists(path + ".tmp"), "save() discards the tmp file after a write error instead of leaving it behind")
 	check.call(_read_raw(path) == "ORIGINAL_UNTOUCHED_CONTENT", "save() never renames onto the target after a write error — the original content is untouched")
 

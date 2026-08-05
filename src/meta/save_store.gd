@@ -44,21 +44,30 @@ const SCHEMA_VERSION := 1
 
 var _path: String
 
-## White-box instrumentation only: every filesystem operation save()/
-## reset()/_quarantine_corrupt() perform gets appended here as a short
-## string. Not used by production logic — exists purely so tests can
-## assert on the *sequence* of fs operations (e.g. "no remove(_path) ever
-## happened during save()") instead of only on before/after file state,
-## which a subtly wrong implementation could still satisfy by accident.
+## White-box instrumentation only, scoped to a single save() call (cleared
+## at the top of save() every time — see there). Records exactly three
+## event kinds save() itself appends: "open_write:<path>", "write_error:
+## <path>", "rename:<from>-><to>". Nothing else populates this (reset()
+## and _quarantine_corrupt() do NOT log to it) and it does not claim to
+## cover every filesystem operation SaveStore performs — it exists only
+## to let a test assert save() actually reached its rename step (or
+## didn't, after a write error), not as a general fs-operation audit
+## trail. It is NOT a substitute for asserting on save()'s own source
+## text where self-reporting could be defeated by a mutation that simply
+## doesn't log itself (see meta_save_store_tests.gd's source-text guard
+## for the remove-then-rename regression, which deliberately does NOT
+## rely on this log for exactly that reason).
 var _op_log: Array = []
 
-## Test-only fault injection. GDScript's FileAccess gives no clean way to
-## force a real disk I/O error (no fake filesystem, no writable-then-full
-## disk in a headless test run), so this lets a test simulate "the tmp
-## write reported an error" without actually corrupting anything — it's
-## the seam the write-error-abort branch in save() is tested through.
-## Always false outside tests; never read by anything except save().
-var _debug_force_write_error := false
+## Test-only fault injection seam. Normally save() opens the tmp file
+## with FileAccess.WRITE. A test can override this to FileAccess.READ
+## (after pre-seeding the tmp file, since opening a nonexistent file in
+## READ mode fails outright) to force a *genuine* engine-reported error
+## from f.get_error() when store_string() is subsequently called on a
+## read-only handle — this exercises the real ERR_FILE_CANT_WRITE path
+## through actual FileAccess behavior instead of faking a boolean.
+## Always FileAccess.WRITE outside tests.
+var _debug_tmp_open_mode: FileAccess.ModeFlags = FileAccess.WRITE
 
 
 func _init(path: String = DEFAULT_PATH) -> void:
@@ -162,13 +171,15 @@ func validate(data: Variant) -> Array:
 ## Atomically writes `data` to the save path. Refuses (returns false,
 ## writes nothing) if `data` fails validate(). Returns true on success.
 func save(data: Dictionary) -> bool:
+	_op_log.clear()  # per-save: only this call's fs ops, never unbounded growth
+
 	var errors := validate(data)
 	if not errors.is_empty():
 		push_error("SaveStore: refusing to save invalid data: %s" % str(errors))
 		return false
 
 	var tmp_path := _path + ".tmp"
-	var f := FileAccess.open(tmp_path, FileAccess.WRITE)
+	var f := FileAccess.open(tmp_path, _debug_tmp_open_mode)
 	if f == null:
 		push_error("SaveStore: failed to open %s for write (error %d)" % [tmp_path, FileAccess.get_open_error()])
 		return false
@@ -177,8 +188,6 @@ func save(data: Dictionary) -> bool:
 	f.store_string(JSON.stringify(_normalize(data)))
 	var write_err := f.get_error()
 	f.close()
-	if _debug_force_write_error:
-		write_err = FAILED
 	if write_err != OK:
 		push_error("SaveStore: I/O error while writing %s (error %d); discarding tmp file, not renaming" % [tmp_path, write_err])
 		_op_log.append("write_error:%s" % tmp_path)
@@ -194,10 +203,14 @@ func save(data: Dictionary) -> bool:
 	# No remove-then-rename here on purpose: DirAccess.rename() overwrites
 	# an existing destination directly (verified on Godot 4.7.1, err==OK),
 	# so the target path is never briefly absent mid-save. A prior version
-	# of this method removed the target first — that reopened exactly the
+	# of this method deleted the target first — that reopened exactly the
 	# "reader observes a half-written/missing save" window save() exists
-	# to close, so it's gone; _op_log below is what a mutation re-adding a
-	# remove(_path) step is asserted against.
+	# to close, so it's gone. meta_save_store_tests.gd guards against this
+	# regression by reading this method's own source text (not by watching
+	# _op_log, since a reintroduced deletion call that skips logging itself
+	# would otherwise defeat a self-reported check) — see that test for
+	# the exact pattern it scans for; deliberately not spelled out
+	# literally in this comment so the guard doesn't match its own prose.
 	_op_log.append("rename:%s->%s" % [tmp_path, _path])
 	var rename_err := dir.rename(tmp_path, _path)
 	if rename_err != OK:
