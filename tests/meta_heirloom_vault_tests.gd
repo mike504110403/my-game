@@ -16,6 +16,12 @@ func run(check: Callable) -> void:
 	_test_validate_real_data_passes(check)
 	_test_item_count_is_3(check)
 
+	_test_get_item_returns_known_item(check)
+	_test_get_item_unknown_returns_empty(check)
+	_test_get_item_returns_independent_copy(check)
+	_test_all_items_composition(check)
+	_test_all_items_returns_independent_copies(check)
+
 	_test_grant_for_ending_grants_matching_unheld_items(check)
 	_test_grant_for_ending_does_not_regrant_on_repeat(check)
 	_test_grant_for_ending_ignores_nonmatching_ending(check)
@@ -71,6 +77,53 @@ func _test_item_count_is_3(check: Callable) -> void:
 	var vault := HeirloomVault.new()
 	vault.validate()  # forces _load()
 	check.call(vault._item_order.size() == 3, "heirlooms.json defines exactly 3 items (got %d)" % vault._item_order.size())
+
+
+# ---------------------------------------------------------------------------
+# get_item() / all_items() (P2b UI seam)
+# ---------------------------------------------------------------------------
+
+func _test_get_item_returns_known_item(check: Callable) -> void:
+	var vault := HeirloomVault.new()
+	var item := vault.get_item("pallid_mask")
+	check.call(not item.is_empty(), "get_item('pallid_mask') returns non-empty dict")
+	check.call(String(item.get("name_key", "")) == "heirloom.pallid_mask.name", "get_item() returns the real name_key")
+
+
+func _test_get_item_unknown_returns_empty(check: Callable) -> void:
+	var vault := HeirloomVault.new()
+	check.call(vault.get_item("does_not_exist").is_empty(), "get_item('does_not_exist') returns empty dict")
+
+
+func _test_get_item_returns_independent_copy(check: Callable) -> void:
+	var vault := HeirloomVault.new()
+	var item := vault.get_item("pallid_mask")
+	item["name_key"] = "polluted"
+	var refetched := vault.get_item("pallid_mask")
+	check.call(String(refetched.get("name_key", "")) != "polluted", "mutating a get_item() result does not affect the next get_item() call")
+
+
+func _test_all_items_composition(check: Callable) -> void:
+	var vault := HeirloomVault.new()
+	var items := vault.all_items()
+	check.call(items.size() == 3, "all_items().size() == 3 (got %d)" % items.size())
+	var ids: Array = []
+	for item in items:
+		ids.append(String(item.get("id", "")))
+	check.call(ids.has("pallid_mask") and ids.has("grave_frost") and ids.has("spiral_sigil"), "all_items() includes every real heirloom id")
+
+
+func _test_all_items_returns_independent_copies(check: Callable) -> void:
+	var vault := HeirloomVault.new()
+	var items := vault.all_items()
+	if items.size() > 0:
+		items[0]["id"] = "polluted"
+	var items_again := vault.all_items()
+	var polluted := false
+	for item in items_again:
+		if String(item.get("id", "")) == "polluted":
+			polluted = true
+	check.call(not polluted, "mutating an all_items() result does not affect the next all_items() call")
 
 
 # ---------------------------------------------------------------------------

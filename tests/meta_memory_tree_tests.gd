@@ -18,6 +18,9 @@ func run(check: Callable) -> void:
 	_test_validate_real_data_passes(check)
 	_test_node_count_is_12(check)
 
+	_test_all_nodes_composition(check)
+	_test_all_nodes_returns_independent_copies(check)
+
 	_test_can_buy_rejects_unknown_node(check)
 	_test_can_buy_rejects_insufficient_points(check)
 	_test_can_buy_rejects_requires_not_met(check)
@@ -73,6 +76,33 @@ func _test_node_count_is_12(check: Callable) -> void:
 	var tree := MemoryTree.new()
 	tree.validate()  # forces _load()
 	check.call(tree._node_order.size() == 12, "skill_tree.json defines exactly 12 nodes (got %d)" % tree._node_order.size())
+
+
+# ---------------------------------------------------------------------------
+# all_nodes() (P2b UI seam)
+# ---------------------------------------------------------------------------
+
+func _test_all_nodes_composition(check: Callable) -> void:
+	var tree := MemoryTree.new()
+	var nodes := tree.all_nodes()
+	check.call(nodes.size() == 12, "all_nodes().size() == 12 (got %d)" % nodes.size())
+	var ids: Array = []
+	for node in nodes:
+		ids.append(String(node.get("id", "")))
+	check.call(ids.has("body_1") and ids.has("reinc_4"), "all_nodes() includes real node ids across both ends of file order")
+
+
+func _test_all_nodes_returns_independent_copies(check: Callable) -> void:
+	var tree := MemoryTree.new()
+	var nodes := tree.all_nodes()
+	if nodes.size() > 0:
+		nodes[0]["id"] = "polluted"
+	var nodes_again := tree.all_nodes()
+	var polluted := false
+	for node in nodes_again:
+		if String(node.get("id", "")) == "polluted":
+			polluted = true
+	check.call(not polluted, "mutating an all_nodes() result does not affect the next all_nodes() call")
 
 
 # ---------------------------------------------------------------------------

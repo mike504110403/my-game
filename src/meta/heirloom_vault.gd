@@ -43,6 +43,30 @@ func _init(path: String = DEFAULT_PATH) -> void:
 	_path = path
 
 
+## Returns `id`'s full item dict (deep copy; safe to mutate), or {} if `id`
+## isn't a known heirloom — same shape/contract as EventDB.get_event(). Added
+## in P2b for the UI seam (ending.gd's newly-granted-heirloom display,
+## scenes/meta.gd's vault listing) — P2a never needed to look up a single
+## item's display fields (name_key/desc_key) outside validate()'s own loop.
+func get_item(id: String) -> Dictionary:
+	_load()
+	var item: Dictionary = _items.get(id, {})
+	return item.duplicate(true)
+
+
+## Returns every heirloom (deep copies, file order; safe to mutate) — same
+## shape/contract as EventDB.all_events(). Added in P2b for scenes/meta.gd's
+## vault listing, which must show all 3 heirlooms (owned or not, per the
+## brief's "未獲得顯示剪影名「???」" rule) rather than just the ones a save
+## happens to hold.
+func all_items() -> Array:
+	_load()
+	var out: Array = []
+	for id in _item_order:
+		out.append((_items[id] as Dictionary).duplicate(true))
+	return out
+
+
 ## Grants every heirloom sourced from `ending_id` that `save` doesn't
 ## already hold. Mutates save["heirlooms"] in place and returns the ids
 ## newly granted (empty if none, e.g. the player already holds everything

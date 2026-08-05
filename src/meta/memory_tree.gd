@@ -38,6 +38,18 @@ func _init(path: String = DEFAULT_PATH) -> void:
 	_path = path
 
 
+## Returns every skill-tree node (deep copies, file order; safe to mutate) —
+## same shape/contract as EventDB.all_events(). Added in P2b for
+## scenes/meta.gd's tree listing, which must show every node's name/desc/
+## cost/status regardless of purchase state.
+func all_nodes() -> Array:
+	_load()
+	var out: Array = []
+	for id in _node_order:
+		out.append((_nodes[id] as Dictionary).duplicate(true))
+	return out
+
+
 ## Whether `id` can currently be bought against `save`'s state. Reasons:
 ## "unknown_node" / "already_purchased" / "requires_not_met" / "insufficient_points".
 func can_buy(id: String, save: Dictionary) -> Dictionary:
