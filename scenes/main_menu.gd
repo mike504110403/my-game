@@ -23,6 +23,7 @@ static var _test_save_path := ""
 @onready var _background: TextureRect = $BackgroundTexture
 @onready var _title_label: Label = $VBoxContainer/TitleLabel
 @onready var _start_button: Button = $VBoxContainer/StartButton
+@onready var _reincarnate_button: Button = $VBoxContainer/ReincarnateButton
 @onready var _quit_button: Button = $VBoxContainer/QuitButton
 
 
@@ -30,6 +31,7 @@ func _ready() -> void:
 	_load_background()
 	_title_label.text = tr("ui.main_menu.title")
 	_start_button.text = tr("ui.main_menu.start")
+	_reincarnate_button.text = tr("ui.main_menu.reincarnate")
 	_quit_button.text = tr("ui.main_menu.quit")
 
 
@@ -72,6 +74,11 @@ func _on_start_pressed() -> void:
 
 	EventState.active = state
 	get_tree().change_scene_to_file("res://scenes/event.tscn")
+
+
+func _on_reincarnate_pressed() -> void:
+	SFX.play("click")
+	get_tree().change_scene_to_file("res://scenes/meta.tscn")
 
 
 func _on_quit_pressed() -> void:
