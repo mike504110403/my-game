@@ -47,6 +47,7 @@ func run(check: Callable) -> void:
 	_test_event_smoke(check)
 	_test_ending_smoke(check)
 	_test_main_menu_start_blocked_when_validate_fails(check)
+	_test_main_menu_start_survives_translation_only_errors(check)
 
 
 func _root() -> Node:
@@ -142,6 +143,33 @@ func _test_main_menu_start_blocked_when_validate_fails(check: Callable) -> void:
 	if instance != null:
 		instance.call("_on_start_pressed")
 		check.call(EventState.active == null, "T1 soft lock: main_menu's _on_start_pressed() does not start a run when EventDB.validate_data() reports errors")
+	_free(instance)
+
+	db.reload()
+	EventState.active = null
+
+
+## Kills the "gate calls the wide validate() again" regression (the exported-
+## build BLOCKER's true mechanism): a schema-legal event with no CSV row makes
+## validate_data() stay clean while validate_translations() reports — the gate
+## must still open. Reviewer-prescribed and double-tested both directions.
+func _test_main_menu_start_survives_translation_only_errors(check: Callable) -> void:
+	EventState.active = null
+	var db = _root().get_node_or_null("EventDB")
+	db._events["ev_fixture_untranslated"] = {
+		"id": "ev_fixture_untranslated",
+		"text_key": "fixture.key.with.no.csv.row",
+		"choices": [{"id": "c", "text_key": "ev_start.text", "effects": {"goto": "ev_start"}}],
+	}
+	db._event_order.append("ev_fixture_untranslated")
+
+	check.call(db.validate_data().is_empty(), "translations-only setup: validate_data() stays clean")
+	check.call(not db.validate_translations().is_empty(), "translations-only setup: validate_translations() reports the untranslated key")
+
+	var instance := _instantiate(check, "res://scenes/main_menu.tscn", "scene smoke: main_menu translations-only")
+	if instance != null:
+		instance.call("_on_start_pressed")
+		check.call(EventState.active != null, "main_menu starts a run despite translations-only errors (the gate must call validate_data(), not validate())")
 	_free(instance)
 
 	db.reload()

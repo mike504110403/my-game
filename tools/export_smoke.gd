@@ -83,6 +83,26 @@ func _initialize() -> void:
 	if not ResourceLoader.exists("res://translations/strings.en.translation"):
 		failures.append("res://translations/strings.en.translation does not resolve from the exported pack")
 
+	# Assert the shipped Start button directly, not by inference: instantiate
+	# the real main menu from the pack and press Start. EventState.active is
+	# assigned before change_scene_to_file(), so it stays observable even
+	# though get_tree() is null on nodes under this -s harness.
+	var menu_scene: PackedScene = load("res://scenes/main_menu.tscn")
+	if menu_scene == null:
+		failures.append("res://scenes/main_menu.tscn does not load from the exported pack")
+	else:
+		var event_state_script := load("res://src/events/event_state.gd")
+		event_state_script.active = null
+		var menu := menu_scene.instantiate()
+		root.add_child(menu)
+		menu.propagate_call("_ready")
+		menu.call("_on_start_pressed")
+		if event_state_script.active == null:
+			failures.append("main_menu's Start button did not begin a run in the exported pack (its gate is likely calling the CSV-dependent validate() again)")
+		root.remove_child(menu)
+		menu.free()
+		event_state_script.active = null
+
 	if failures.is_empty():
 		print("EXPORT SMOKE PASSED")
 		quit(0)
