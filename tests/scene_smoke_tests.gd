@@ -31,6 +31,7 @@ extends RefCounted
 ## _ready() synchronously instead of relying on the engine's own scheduling.
 
 const EventState := preload("res://src/events/event_state.gd")
+const Ending := preload("res://scenes/ending.gd")
 
 ## Project viewport (project.godot window/size/viewport_width|height). See
 ## the top-of-file note above for why the EventArt leaf TextureRect (not the
@@ -115,9 +116,23 @@ func _test_ending_smoke(check: Callable) -> void:
 	check.call(choose_result.get("ok", false) and state.outcome() == "ending_calm", "scene smoke: ending — setup drove the run to the 'ending_calm' ending")
 	EventState.active = state
 
+	# ending.gd settles the run on _ready() (P2b) — route it at a scratch
+	# user:// path per this repo's "存檔測試走路徑注入，不碰真存檔"
+	# discipline (see meta_save_store_tests.gd's header), never the real
+	# save file, even in this pre-existing smoke test.
+	var test_save_path := "user://test_scene_smoke_ending_%d.json" % Time.get_ticks_usec()
+	Ending._test_save_path = test_save_path
+	Ending._last_settled_instance_id = -1
+
 	var instance := _instantiate(check, "res://scenes/ending.tscn", "scene smoke: ending")
 	_free(instance)
 	EventState.active = null
+
+	Ending._test_save_path = ""
+	Ending._last_settled_instance_id = -1
+	var dir := DirAccess.open("user://")
+	if dir != null and dir.file_exists(test_save_path):
+		dir.remove(test_save_path)
 
 
 ## T1 soft lock (fix brief item T1, part 1): main_menu must not start a run

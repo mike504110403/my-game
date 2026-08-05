@@ -10,6 +10,32 @@ ui.event.locked_item,Requires an item you don't have,缺少必要道具
 ui.event.locked_flag,Conditions not met,條件尚未滿足
 ui.event.locked_suffix,%s — %s,%s（%s）
 ui.ending.back,Back to Menu,返回主選單
+ui.ending.memory_gained,Residual Memory +%d,殘存記憶 +%d
+ui.ending.new_heirloom,New heirloom: %s,新獲得傳承品：%s
+ui.event.peek_button,Peek (%d),預視（%d）
+ui.event.peek_hp,HP %s,生命 %s
+ui.event.peek_san,SAN %s,理智 %s
+ui.event.peek_item_gain,Gain %s,獲得 %s
+ui.event.peek_item_loss,Lose %s,失去 %s
+ui.event.peek_flag,Sets a story flag,觸發劇情旗標
+ui.event.peek_ending,May end the journey,可能終結旅程
+ui.event.peek_goto,The story continues,故事將繼續
+ui.main_menu.reincarnate,Reincarnation,輪迴
+ui.meta.title,Reincarnation,輪迴
+ui.meta.memory_points,Residual Memory: %d,殘存記憶：%d
+ui.meta.runs_completed,Runs Completed: %d,完成輪迴：%d
+ui.meta.back,Back,返回
+ui.meta.tree_title,Memory Tree,記憶技能樹
+ui.meta.vault_title,Heirloom Vault,傳承庫
+ui.meta.node_cost,Cost: %d,花費：%d
+ui.meta.node_status_purchased,Purchased,已購
+ui.meta.node_status_available,Buy,購買
+ui.meta.node_status_locked,Locked,鎖定
+ui.meta.heirloom_unknown,???,???
+ui.meta.equip,Equip,裝備
+ui.meta.unequip,Unequip,卸下
+ui.meta.equip_denied_no_free_slots,No free equip slots,裝備欄已滿
+ui.meta.equip_denied_already_equipped,Already equipped,已裝備
 ev_start.text,You wake up in a fog-choked alley with no memory of how you got here. Something is wrong with the streetlights.,你在濃霧籠罩的巷子裡醒來，不記得自己是怎麼來的。路燈的光似乎不太對勁。
 ev_start.choice_run_to_light,Run toward the nearest light,朝最近的燈光跑去
 ev_start.choice_search,Search the ground around you,搜索周圍的地面

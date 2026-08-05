@@ -95,6 +95,9 @@ func _initialize() -> void:
 	var meta_run_settlement_tests = load("res://tests/meta_run_settlement_tests.gd").new()
 	meta_run_settlement_tests.run(Callable(self, "_check"))
 
+	var ending_settlement_tests = load("res://tests/ending_settlement_tests.gd").new()
+	ending_settlement_tests.run(Callable(self, "_check"))
+
 	var sfx_wiring_tests = load("res://tests/sfx_wiring_tests.gd").new()
 	sfx_wiring_tests.run(Callable(self, "_check"))
 
