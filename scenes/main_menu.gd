@@ -1,8 +1,8 @@
 extends Control
-## Main menu — wires "Start" to a fresh RunState and the first encounter.
+## Main menu — wires "Start" to a fresh EventState and the first event.
 ## All player-visible strings go through tr(key); no hardcoded literals.
 
-const RunState := preload("res://src/run/run_state.gd")
+const EventState := preload("res://src/events/event_state.gd")
 
 const BACKGROUND_PATH := "res://assets/art/bg/menu.png"
 
@@ -33,16 +33,31 @@ func _load_background() -> void:
 
 func _on_start_pressed() -> void:
 	SFX.play("click")
-	var run := RunState.new()
-	var rng := RandomNumberGenerator.new()
-	rng.randomize()
-	var errors: Array = run.setup_run(rng)
-	if not errors.is_empty():
-		push_error("RunState.setup_run() failed: %s" % str(errors))
+	# validate_data() specifically, NOT validate() — validate() also checks
+	# translations/strings.csv against the compiled .translation resources,
+	# and strings.csv is a dev-only import source file that never ships in
+	# an exported .pck. Gating on the wider validate() here soft-locked
+	# every exported build's "Start" button permanently (P1 fix-round
+	# BLOCKER) since the CSV read fails outright post-export. See
+	# EventDB.validate_data()'s doc comment and tools/export_smoke.gd.
+	var validation_errors: Array = EventDB.validate_data()
+	if not validation_errors.is_empty():
+		# Soft lock: refuse to start a run against known-bad data instead of
+		# handing the player a broken/unreachable event chain. See fix
+		# brief item T1.
+		push_error("EventDB.validate_data() found errors, refusing to start a run: %s" % str(validation_errors))
 		return
 
-	RunState.active = run
-	get_tree().change_scene_to_file("res://scenes/battle.tscn")
+	var state := EventState.new()
+	var rng := RandomNumberGenerator.new()
+	rng.randomize()
+	var errors: Array = state.setup_run(rng)
+	if not errors.is_empty():
+		push_error("EventState.setup_run() failed: %s" % str(errors))
+		return
+
+	EventState.active = state
+	get_tree().change_scene_to_file("res://scenes/event.tscn")
 
 
 func _on_quit_pressed() -> void:
