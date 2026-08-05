@@ -17,6 +17,8 @@ const MemoryTree := preload("res://src/meta/memory_tree.gd")
 func run(check: Callable) -> void:
 	_test_validate_real_data_passes(check)
 	_test_node_count_is_12(check)
+	_test_validate_data_and_translations_split_both_pass_on_real_data(check)
+	_test_validate_data_source_never_references_translation_check(check)
 
 	_test_all_nodes_composition(check)
 	_test_all_nodes_returns_independent_copies(check)
@@ -76,6 +78,56 @@ func _test_node_count_is_12(check: Callable) -> void:
 	var tree := MemoryTree.new()
 	tree.validate()  # forces _load()
 	check.call(tree._node_order.size() == 12, "skill_tree.json defines exactly 12 nodes (got %d)" % tree._node_order.size())
+
+
+## Regression guard for the P2b three-way start-gate work (main decision:
+## "方案 A" — mirror EventDB's validate_data()/validate_translations() split
+## exactly). Can't prove validate_data() is actually export-safe from inside
+## the source-tree test suite (that needs a real .pck — see
+## tools/export_smoke.gd), but does guard the split itself: if someone
+## re-merges the two, or validate_data() picks up a translation-only check
+## by accident, this still passes on real data and gives no signal, so the
+## real teeth are _test_validate_data_source_never_references_translation_check
+## below plus the live export_smoke mutation drill (see the P2b completion
+## report).
+func _test_validate_data_and_translations_split_both_pass_on_real_data(check: Callable) -> void:
+	var tree := MemoryTree.new()
+	var data_errors: Array = tree.validate_data()
+	check.call(data_errors.is_empty(), "validate_data() returns no errors against real skill_tree.json (got: %s)" % str(data_errors))
+
+	var translation_errors: Array = tree.validate_translations()
+	check.call(translation_errors.is_empty(), "validate_translations() returns no errors against real skill_tree.json/strings.csv (got: %s)" % str(translation_errors))
+
+	var combined: Array = tree.validate()
+	check.call(combined.size() == data_errors.size() + translation_errors.size(), "validate() is exactly the union of validate_data() and validate_translations()")
+
+
+## Extracts the text of a single top-level function from GDScript source —
+## same technique meta_save_store_tests.gd uses for its remove(_path)
+## guard, for the same reason: a regression that re-adds a
+## TranslationCheck call inside validate_data() must be caught by reading
+## the actual source, independent of what real data happens to produce at
+## runtime (a CSV read failure wouldn't necessarily show up as a distinct
+## error against a healthy dev-tree strings.csv, but it WOULD show up
+## against a real export — this guard fires long before anyone needs a
+## real .pck to notice).
+func _extract_function_body(source: String, func_signature: String) -> String:
+	var start := source.find(func_signature)
+	if start == -1:
+		return ""
+	var next := source.find("\nfunc ", start + func_signature.length())
+	if next == -1:
+		return source.substr(start)
+	return source.substr(start, next - start)
+
+
+func _test_validate_data_source_never_references_translation_check(check: Callable) -> void:
+	var source := FileAccess.get_file_as_string("res://src/meta/memory_tree.gd")
+	check.call(source != "", "loaded memory_tree.gd's own source text for the independent-of-runtime guard below")
+
+	var body := _extract_function_body(source, "func validate_data() -> Array:")
+	check.call(body != "", "located validate_data()'s function body within memory_tree.gd's source")
+	check.call(body.find("TranslationCheck") == -1, "validate_data()'s source text never references TranslationCheck — it must stay schema-only and safe against an exported build")
 
 
 # ---------------------------------------------------------------------------

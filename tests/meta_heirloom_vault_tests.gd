@@ -15,6 +15,8 @@ const HeirloomVault := preload("res://src/meta/heirloom_vault.gd")
 func run(check: Callable) -> void:
 	_test_validate_real_data_passes(check)
 	_test_item_count_is_3(check)
+	_test_validate_data_and_translations_split_both_pass_on_real_data(check)
+	_test_validate_data_source_never_references_translation_check(check)
 
 	_test_get_item_returns_known_item(check)
 	_test_get_item_unknown_returns_empty(check)
@@ -77,6 +79,48 @@ func _test_item_count_is_3(check: Callable) -> void:
 	var vault := HeirloomVault.new()
 	vault.validate()  # forces _load()
 	check.call(vault._item_order.size() == 3, "heirlooms.json defines exactly 3 items (got %d)" % vault._item_order.size())
+
+
+## Regression guard for the P2b three-way start-gate work (main decision:
+## "方案 A" — mirror EventDB's validate_data()/validate_translations() split
+## exactly). See meta_memory_tree_tests.gd's matching test for the full
+## rationale (this module's split was added at the same time, for the same
+## reason) — the real teeth are the source-text guard below plus the live
+## export_smoke mutation drill (see the P2b completion report).
+func _test_validate_data_and_translations_split_both_pass_on_real_data(check: Callable) -> void:
+	var vault := HeirloomVault.new()
+	var data_errors: Array = vault.validate_data()
+	check.call(data_errors.is_empty(), "validate_data() returns no errors against real heirlooms.json (got: %s)" % str(data_errors))
+
+	var translation_errors: Array = vault.validate_translations()
+	check.call(translation_errors.is_empty(), "validate_translations() returns no errors against real heirlooms.json/strings.csv (got: %s)" % str(translation_errors))
+
+	var combined: Array = vault.validate()
+	check.call(combined.size() == data_errors.size() + translation_errors.size(), "validate() is exactly the union of validate_data() and validate_translations()")
+
+
+## Same technique as meta_memory_tree_tests.gd's matching guard (itself
+## borrowed from meta_save_store_tests.gd's remove(_path) guard) — reads
+## heirloom_vault.gd's own source text so a regression that re-adds a
+## TranslationCheck call inside validate_data() is caught independent of
+## what real data happens to produce at runtime.
+func _extract_function_body(source: String, func_signature: String) -> String:
+	var start := source.find(func_signature)
+	if start == -1:
+		return ""
+	var next := source.find("\nfunc ", start + func_signature.length())
+	if next == -1:
+		return source.substr(start)
+	return source.substr(start, next - start)
+
+
+func _test_validate_data_source_never_references_translation_check(check: Callable) -> void:
+	var source := FileAccess.get_file_as_string("res://src/meta/heirloom_vault.gd")
+	check.call(source != "", "loaded heirloom_vault.gd's own source text for the independent-of-runtime guard below")
+
+	var body := _extract_function_body(source, "func validate_data() -> Array:")
+	check.call(body != "", "located validate_data()'s function body within heirloom_vault.gd's source")
+	check.call(body.find("TranslationCheck") == -1, "validate_data()'s source text never references TranslationCheck — it must stay schema-only and safe against an exported build")
 
 
 # ---------------------------------------------------------------------------

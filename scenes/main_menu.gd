@@ -6,6 +6,17 @@ extends Control
 ## progression (MemoryTree's purchased skill-tree nodes, HeirloomVault's
 ## equipped heirlooms) into setup_run()'s config — see _build_run_config()'s
 ## own doc comment for the exact formula.
+##
+## P2b three-way start gate (debt #3; main's decision after an initial brief
+## discrepancy — see docs/adr or the P2b completion report for the full
+## exchange): gates on EventDB.validate_data() + MemoryTree.validate_data()
+## + HeirloomVault.validate_data() — validate_data() SPECIFICALLY on all
+## three, never the wider validate() (which also cross-checks translations/
+## strings.csv, a dev-only file that never ships in an exported .pck — see
+## EventDB.validate_data()'s own doc comment for the P1 BLOCKER this
+## distinction originally fixed, and MemoryTree/HeirloomVault's matching
+## doc comments for why they needed the identical split before joining this
+## gate).
 
 const EventState := preload("res://src/events/event_state.gd")
 const SaveStore := preload("res://src/meta/save_store.gd")
@@ -19,6 +30,18 @@ const BACKGROUND_PATH := "res://assets/art/bg/menu.png"
 ## string (default, every real play session) means "use SaveStore's real
 ## default user:// path".
 static var _test_save_path := ""
+
+## Test-only path injection for MemoryTree/HeirloomVault's own data files
+## (skill_tree.json / heirlooms.json) — lets a test point THIS scene's
+## internal MemoryTree/HeirloomVault instances at a scratch fixture file, to
+## black-box-test the three-way gate blocking Start on bad meta data the
+## same way scene_smoke_tests.gd's T1 tests already do for EventDB (which
+## can fixture-inject directly into the live EventDB autoload singleton;
+## MemoryTree/HeirloomVault aren't autoloads, so this is the equivalent
+## seam). Empty string (default, every real play session) means "use each
+## module's real default res:// path".
+static var _test_skill_tree_path := ""
+static var _test_heirlooms_path := ""
 
 @onready var _background: TextureRect = $BackgroundTexture
 @onready var _title_label: Label = $VBoxContainer/TitleLabel
@@ -49,19 +72,17 @@ func _load_background() -> void:
 
 func _on_start_pressed() -> void:
 	SFX.play("click")
-	# validate_data() specifically, NOT validate() — validate() also checks
-	# translations/strings.csv against the compiled .translation resources,
-	# and strings.csv is a dev-only import source file that never ships in
-	# an exported .pck. Gating on the wider validate() here soft-locked
-	# every exported build's "Start" button permanently (P1 fix-round
-	# BLOCKER) since the CSV read fails outright post-export. See
-	# EventDB.validate_data()'s doc comment and tools/export_smoke.gd.
+	# validate_data() specifically, on all three sources, NEVER validate()
+	# — see this scene's class-header doc comment for the full P1/P2b
+	# CSV-coupling rationale this gate's shape depends on. Soft lock: refuse
+	# to start a run against known-bad data instead of handing the player a
+	# broken/unreachable event chain or a broken meta-progression seam. See
+	# fix brief item T1 (original EventDB-only version) and P2b debt #3.
 	var validation_errors: Array = EventDB.validate_data()
+	validation_errors.append_array(_make_memory_tree().validate_data())
+	validation_errors.append_array(_make_heirloom_vault().validate_data())
 	if not validation_errors.is_empty():
-		# Soft lock: refuse to start a run against known-bad data instead of
-		# handing the player a broken/unreachable event chain. See fix
-		# brief item T1.
-		push_error("EventDB.validate_data() found errors, refusing to start a run: %s" % str(validation_errors))
+		push_error("Start gate: validate_data() found errors, refusing to start a run: %s" % str(validation_errors))
 		return
 
 	var state := EventState.new()
@@ -101,8 +122,8 @@ func _on_quit_pressed() -> void:
 ## bare setup_run() with no config would have produced pre-P2b.
 func _build_run_config() -> Dictionary:
 	var save := SaveStore.new().load() if _test_save_path == "" else SaveStore.new(_test_save_path).load()
-	var tree_agg: Dictionary = MemoryTree.new().aggregate_effects(save)
-	var vault_agg: Dictionary = HeirloomVault.new().aggregate_equipped(save)
+	var tree_agg: Dictionary = _make_memory_tree().aggregate_effects(save)
+	var vault_agg: Dictionary = _make_heirloom_vault().aggregate_equipped(save)
 
 	var max_hp := EventState.DEFAULT_MAX_HP + int(tree_agg.get("max_hp_bonus", 0)) + int(vault_agg.get("max_hp_bonus", 0))
 	var max_san := EventState.DEFAULT_MAX_SAN + int(tree_agg.get("max_san_bonus", 0)) + int(vault_agg.get("max_san_bonus", 0))
@@ -129,3 +150,15 @@ func _build_run_config() -> Dictionary:
 ## positive start_san_bonus heirloom could never fail that validation.
 static func _clamp_start_san(max_san: int, start_san_bonus: int) -> int:
 	return clampi(max_san + start_san_bonus, 1, max_san)
+
+
+## Both the start gate and _build_run_config() go through these two
+## factories so a test's `_test_skill_tree_path`/`_test_heirlooms_path`
+## override is honored consistently everywhere this scene touches
+## MemoryTree/HeirloomVault, not just at the gate.
+static func _make_memory_tree() -> MemoryTree:
+	return MemoryTree.new() if _test_skill_tree_path == "" else MemoryTree.new(_test_skill_tree_path)
+
+
+static func _make_heirloom_vault() -> HeirloomVault:
+	return HeirloomVault.new() if _test_heirlooms_path == "" else HeirloomVault.new(_test_heirlooms_path)

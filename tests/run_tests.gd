@@ -107,6 +107,9 @@ func _initialize() -> void:
 	var meta_screen_tests = load("res://tests/meta_screen_tests.gd").new()
 	meta_screen_tests.run(Callable(self, "_check"))
 
+	var main_menu_gate_tests = load("res://tests/main_menu_gate_tests.gd").new()
+	main_menu_gate_tests.run(Callable(self, "_check"))
+
 	var sfx_wiring_tests = load("res://tests/sfx_wiring_tests.gd").new()
 	sfx_wiring_tests.run(Callable(self, "_check"))
 
