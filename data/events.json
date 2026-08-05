@@ -53,11 +53,6 @@
         "id": "pry_door",
         "text_key": "ev_alley.choice_pry_door",
         "effects": { "hp": -10, "goto": "ev_alley" }
-      },
-      {
-        "id": "grapple",
-        "text_key": "ev_alley.choice_grapple",
-        "effects": { "hp": -30, "san": -30, "ending": "ending_calm" }
       }
     ]
   },
@@ -99,6 +94,11 @@
         "id": "accept",
         "text_key": "ev_finale.choice_accept",
         "effects": { "ending": "ending_calm" }
+      },
+      {
+        "id": "grapple",
+        "text_key": "ev_finale.choice_grapple",
+        "effects": { "hp": -30, "san": -30, "ending": "ending_calm" }
       }
     ]
   },

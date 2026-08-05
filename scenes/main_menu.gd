@@ -33,12 +33,19 @@ func _load_background() -> void:
 
 func _on_start_pressed() -> void:
 	SFX.play("click")
-	var validation_errors: Array = EventDB.validate()
+	# validate_data() specifically, NOT validate() — validate() also checks
+	# translations/strings.csv against the compiled .translation resources,
+	# and strings.csv is a dev-only import source file that never ships in
+	# an exported .pck. Gating on the wider validate() here soft-locked
+	# every exported build's "Start" button permanently (P1 fix-round
+	# BLOCKER) since the CSV read fails outright post-export. See
+	# EventDB.validate_data()'s doc comment and tools/export_smoke.gd.
+	var validation_errors: Array = EventDB.validate_data()
 	if not validation_errors.is_empty():
 		# Soft lock: refuse to start a run against known-bad data instead of
 		# handing the player a broken/unreachable event chain. See fix
 		# brief item T1.
-		push_error("EventDB.validate() found errors, refusing to start a run: %s" % str(validation_errors))
+		push_error("EventDB.validate_data() found errors, refusing to start a run: %s" % str(validation_errors))
 		return
 
 	var state := EventState.new()

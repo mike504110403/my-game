@@ -12,14 +12,19 @@ extends RefCounted
 ##   ev_alley   -> search_again (set_flag, loops) / door (item gate,
 ##                 remove_item) / wait (flag gate) / avoid (not_flag gate,
 ##                 san-loss) / listen (san-loss, loops) / pry_door (hp-loss,
-##                 loops) / grapple (hp+san-loss, declares ending_calm) ->
-##                 ev_ritual (listen/pry_door/grapple loop back to ev_alley
+##                 loops) -> ev_ritual (listen/pry_door loop back to ev_alley
 ##                 itself — the P1 fix-round's resource-draining loop that
 ##                 makes the default no-config start able to reach both the
 ##                 death and madness endings; see tests/reachability_tests.gd)
 ##   ev_ritual  -> insight (san_max gate) / pray (san_min gate, san heal) /
 ##                 scrape (hp-loss) -> ev_finale
-##   ev_finale  -> rest (hp heal, loops) / accept -> ending "ending_calm"
+##   ev_finale  -> rest (hp heal, loops) / accept -> ending "ending_calm" /
+##                 grapple (hp+san-loss, declares ending_calm — the P1
+##                 fix-round's S3 priority-interleave regression peg;
+##                 deliberately placed here rather than at ev_alley so
+##                 reaching it costs the graph-enforced minimum 3 hops
+##                 (ev_start -> ev_alley -> ev_ritual -> ev_finale) instead
+##                 of shortcutting straight to ending_calm from ev_alley)
 ##   ev_madness_onset -> succumb -> ending "ending_madness"
 ## setup_run()'s entry_event config lets every test jump straight to the
 ## event under test instead of always walking the chain from ev_start.
@@ -491,18 +496,21 @@ func _test_flags_returns_copy_not_internal_state(check: Callable) -> void:
 
 # ---------------------------------------------------------------------------
 # S3: forced-transition / declared-transition interleave priority (fix
-# brief item 3). All three use ev_alley's 'grapple' choice (effects: hp -30,
-# san -30, ending: "ending_calm") as the shared regression peg — its
+# brief item 3). All three use ev_finale's 'grapple' choice (effects: hp
+# -30, san -30, ending: "ending_calm") as the shared regression peg — its
 # declared "ending" only fires when NEITHER resource hits zero, so tuning
 # start_hp/start_san/max_hp/max_san around the -30 deltas isolates each of
-# the three priority rules below in turn.
+# the three priority rules below in turn. entry_event jumps straight to
+# ev_finale (setup_run()'s config seam, not a graph shortcut — see
+# reachability_tests.gd for the real shortest-path guard) purely so these
+# unit tests don't need to walk the whole chain first.
 # ---------------------------------------------------------------------------
 
 ## hp==0 must win over san==0 when a single choice's effects zero both at
 ## once — mirrors _resolve_transition()'s documented tie-break (hp checked
 ## first).
 func _test_priority_hp_before_san_when_both_hit_zero(check: Callable) -> void:
-	var state := _new_state({"entry_event": "ev_alley", "start_hp": 25, "start_san": 25})
+	var state := _new_state({"entry_event": "ev_finale", "start_hp": 25, "start_san": 25})
 	var result: Dictionary = state.choose(_choice_index(state.current_event(), "grapple"))
 	check.call(state.hp() == 0 and state.san() == 0, "priority setup: 'grapple' clamps both hp and san to 0 from start 25")
 	check.call(state.outcome() == "death", "priority: hp==0 wins over san==0 when both hit zero on the same choice")
@@ -514,7 +522,7 @@ func _test_priority_hp_before_san_when_both_hit_zero(check: Callable) -> void:
 ## goto case) — forced death specifically must beat 'grapple's declared
 ## ending_calm.
 func _test_priority_forced_death_overrides_declared_ending(check: Callable) -> void:
-	var state := _new_state({"entry_event": "ev_alley", "start_hp": 25, "start_san": 80, "max_san": 100})
+	var state := _new_state({"entry_event": "ev_finale", "start_hp": 25, "start_san": 80, "max_san": 100})
 	var result: Dictionary = state.choose(_choice_index(state.current_event(), "grapple"))
 	check.call(state.hp() == 0, "priority setup: hp clamps to 0 from start 25")
 	check.call(state.san() == 50, "priority setup: san (80 - 30) stays above 0, so only hp forces a transition")
@@ -525,7 +533,7 @@ func _test_priority_forced_death_overrides_declared_ending(check: Callable) -> v
 ## Same rule, the madness side: forced madness must beat a declared ending
 ## too, not just a declared goto.
 func _test_priority_forced_madness_overrides_declared_ending(check: Callable) -> void:
-	var state := _new_state({"entry_event": "ev_alley", "start_hp": 100, "max_hp": 100, "start_san": 25})
+	var state := _new_state({"entry_event": "ev_finale", "start_hp": 100, "max_hp": 100, "start_san": 25})
 	var result: Dictionary = state.choose(_choice_index(state.current_event(), "grapple"))
 	check.call(state.hp() == 70, "priority setup: hp (100 - 30) stays above 0, so only san forces a transition")
 	check.call(state.san() == 0, "priority setup: san clamps to 0 from start 25")

@@ -1,0 +1,64 @@
+extends SceneTree
+## Export-pack smoke test. NOT part of the default test suite — run_tests.gd
+## never loads this, and it is not runnable against the source tree the way
+## the rest of tests/** is. Run manually before every P5 upload:
+##
+##   godot --headless --path . --export-pack "Linux" /tmp/sanity_toll_smoke.pck
+##   godot --headless --main-pack /tmp/sanity_toll_smoke.pck -s res://tools/export_smoke.gd
+##
+## Why this exists: the P1 fix-round review caught a real shipped-build
+## BLOCKER. EventDB.validate() used to read translations/strings.csv
+## directly off disk to cross-check it against the compiled .translation
+## resources — but strings.csv is an *import source* file (the same
+## relationship a .png has to its .import sidecar) and is never included in
+## an exported .pck, only its compiled .en/.zh_TW.translation outputs are.
+## Running the old validate() against a real export produced 69 errors
+## ("strings.csv not found" cascading into "key X missing" for every
+## translation key), and main_menu.gd's start-gate (fix brief item T1)
+## called that same validate() before letting the player start a run —
+## which meant every exported build's "Start" button was permanently
+## soft-locked. The fix split EventDB.validate() into validate_data()
+## (schema + required-ids only, safe against an export) and
+## validate_translations() (the CSV cross-check, dev-time only);
+## main_menu.gd now gates on validate_data() specifically. This script
+## proves that split holds against a REAL exported .pck — the source-tree
+## test suite (tests/run_tests.gd) can't prove it, since it always runs
+## against the uncompiled project where strings.csv is present on disk.
+##
+## Asserts:
+##   1. EventDB.validate_data() is empty when run against the exported pack
+##      (this is exactly what main_menu.gd's start-gate calls).
+##   2. res://translations/strings.en.translation still resolves from the
+##      pack (confirms the compiled translation output did make it into
+##      the export even though strings.csv itself didn't).
+## Prints "EXPORT SMOKE PASSED" and exits 0 on success; otherwise prints
+## the failures and exits 1.
+
+func _initialize() -> void:
+	# Untyped on purpose — see tests/run_tests.gd's _event_db field comment
+	# for why a static type can't be inferred for an autoload singleton
+	# fetched this way from a non-main-scene entry script.
+	var event_db = root.get_node_or_null("EventDB")
+	if event_db == null:
+		print("EXPORT SMOKE FAILED: EventDB autoload not found — is this actually running against an exported pack via --main-pack?")
+		quit(1)
+		return
+
+	var failures: Array[String] = []
+
+	var data_errors: Array = event_db.validate_data()
+	if not data_errors.is_empty():
+		failures.append("EventDB.validate_data() returned %d error(s) against the exported pack: %s" % [data_errors.size(), str(data_errors)])
+
+	if not ResourceLoader.exists("res://translations/strings.en.translation"):
+		failures.append("res://translations/strings.en.translation does not resolve from the exported pack")
+
+	if failures.is_empty():
+		print("EXPORT SMOKE PASSED")
+		quit(0)
+	else:
+		print("--- EXPORT SMOKE FAILURES (%d) ---" % failures.size())
+		for f in failures:
+			print(" - %s" % f)
+		print("EXPORT SMOKE FAILED")
+		quit(1)

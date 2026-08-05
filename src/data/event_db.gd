@@ -8,7 +8,14 @@ extends Node
 ##   get_ending(id) -> Dictionary      (deep copy; safe to mutate)
 ##   all_events() -> Array             (deep copies, file order; safe to mutate)
 ##   all_endings() -> Array            (deep copies, file order; safe to mutate)
-##   validate() -> Array[String]       (empty array == data is legal)
+##   validate_data() -> Array[String]        (schema + required-ids only; safe
+##                                            to call against an exported
+##                                            build — see its own doc comment)
+##   validate_translations() -> Array[String] (dev-time only: strings.csv vs.
+##                                             compiled .translation)
+##   validate() -> Array[String]       (validate_data() + validate_translations();
+##                                      kept for tests/dev tooling that want
+##                                      "is everything legal" in one call)
 ##   reload() -> void                  (clears cache, re-reads from disk)
 ##
 ## Everything else (JSON loading, schema checks, translation completeness
@@ -130,18 +137,52 @@ func reload() -> void:
 	_load()
 
 
-## Validates the loaded event/ending data plus translation completeness.
-## Includes any load-time errors (malformed entries that were dropped while
-## reading events.json / endings.json — nothing is silently discarded).
+## Validates event/ending schema + required-ids only — every check here
+## reads only events.json/endings.json (already loaded into memory by
+## _load()), never the filesystem again. That distinction is load-bearing:
+## this is the check main_menu.gd's start-gate calls (see fix brief item
+## T1), and it must return the same empty result in a real exported build
+## as it does from the source tree. validate_translations() cannot make
+## that promise — see its doc comment — so it is deliberately excluded
+## here. Includes any load-time errors (malformed entries dropped while
+## reading events.json/endings.json — nothing is silently discarded).
 ## Returns an array of human-readable error strings; empty == legal.
-func validate() -> Array:
+func validate_data() -> Array:
 	_load()
 	var errors: Array = []
 	errors.append_array(_load_errors)
 	_validate_events(errors)
 	_validate_endings(errors)
 	_validate_required_ids(errors)
+	return errors
+
+
+## Validates translation completeness: translations/strings.csv (the source
+## of truth for translations) against the compiled .en/.zh_TW.translation
+## resources. Dev-time only — strings.csv is an *import source* file (the
+## same relationship a .png has to its .import sidecar) and is never
+## included in an exported .pck, only its compiled .translation outputs
+## are. Calling this against a real exported build reports every key as
+## "missing" (the CSV read fails outright), which is exactly the P1
+## fix-round BLOCKER this split exists to prevent from reaching
+## main_menu.gd's start-gate — see validate_data()'s doc comment and
+## tools/export_smoke.gd. Returns an array of human-readable error
+## strings; empty == legal.
+func validate_translations() -> Array:
+	_load()
+	var errors: Array = []
 	_validate_translations(errors)
+	return errors
+
+
+## Union of validate_data() and validate_translations() for callers that
+## want "is everything legal" in one call (tests, dev tooling). Production
+## code should reach for validate_data() specifically — see its doc
+## comment for why main_menu.gd's start-gate must never depend on this
+## wider check.
+func validate() -> Array:
+	var errors: Array = validate_data()
+	errors.append_array(validate_translations())
 	return errors
 
 
@@ -466,16 +507,26 @@ func _validate_format_specifiers(errors: Array, key: String, locale_values: Dict
 
 ## Counts %s/%d occurrences in `text`. Static + pure so it can be unit-tested
 ## directly without going through the CSV/TranslationServer pipeline.
+##
+## "%%" (literal percent, per GDScript's/Python-style "%" string formatting)
+## is consumed as a pair and never counted as — or allowed to feed into —
+## a specifier: without this, "%%d" (a literal "%" followed by a literal
+## "d", zero specifiers) would be misread as one %d specifier by naively
+## pairing the second "%" with the trailing "d".
 static func _format_specifier_counts(text: String) -> Dictionary:
 	var counts := {"%s": 0, "%d": 0}
 	var i := 0
-	while i < text.length() - 1:
-		var pair := text.substr(i, 2)
-		if counts.has(pair):
-			counts[pair] += 1
+	while i < text.length():
+		if text[i] == "%" and i + 1 < text.length():
+			var pair := text.substr(i, 2)
+			if pair == "%%":
+				i += 2
+				continue
+			if counts.has(pair):
+				counts[pair] += 1
 			i += 2
-		else:
-			i += 1
+			continue
+		i += 1
 	return counts
 
 

@@ -44,6 +44,7 @@ func _initialize() -> void:
 	_test_all_endings_returns_independent_copies()
 	_test_reload_smoke()
 	_test_validate_real_data_passes()
+	_test_validate_data_and_translations_split_both_pass_on_real_data()
 	_test_validate_rejects_goto_target_missing()
 	_test_validate_rejects_requires_unknown_key()
 	_test_validate_rejects_goto_and_ending_both_present()
@@ -61,6 +62,7 @@ func _initialize() -> void:
 	_test_validate_rejects_ending_tone_missing()
 	_test_validate_rejects_ending_tone_unknown_value()
 	_test_format_specifier_counts_counts_both_kinds()
+	_test_format_specifier_counts_ignores_literal_percent_pairs()
 	_test_validate_format_specifiers_flags_mismatch()
 	_test_validate_format_specifiers_allows_matching_counts()
 
@@ -229,6 +231,28 @@ func _test_validate_real_data_passes() -> void:
 		for e in errors:
 			print("  validate() error: %s" % e)
 	_check(errors.is_empty(), "_event_db.validate() returns no errors against real data files")
+
+
+## Regression guard for the P1 fix-round BLOCKER: validate() was split into
+## validate_data() (schema/required-ids, safe against an exported build —
+## see EventDB's doc comment and tools/export_smoke.gd) and
+## validate_translations() (the strings.csv cross-check, dev-time only).
+## This can't prove validate_data() is actually export-safe from inside the
+## source-tree test suite (that needs a real .pck — see
+## tools/export_smoke.gd) but it does guard the split itself: if someone
+## re-merges the two, or validate_data() picks up a translation-only check
+## by accident, this still passes on real data and gives no signal, so the
+## real teeth are the mutation drill (main_menu.gd calling validate()
+## again) exercised against a real export.
+func _test_validate_data_and_translations_split_both_pass_on_real_data() -> void:
+	var data_errors: Array = _event_db.validate_data()
+	_check(data_errors.is_empty(), "validate_data() returns no errors against real data files (got: %s)" % str(data_errors))
+
+	var translation_errors: Array = _event_db.validate_translations()
+	_check(translation_errors.is_empty(), "validate_translations() returns no errors against real data files (got: %s)" % str(translation_errors))
+
+	var combined: Array = _event_db.validate()
+	_check(combined.size() == data_errors.size() + translation_errors.size(), "validate() is exactly the union of validate_data() and validate_translations()")
 
 
 ## Injects an event whose only choice's effects.goto points at a nonexistent
@@ -529,6 +553,17 @@ func _test_validate_rejects_ending_tone_unknown_value() -> void:
 func _test_format_specifier_counts_counts_both_kinds() -> void:
 	var counts: Dictionary = _event_db._format_specifier_counts("%d apples and %s things, %d more")
 	_check(counts.get("%d", 0) == 2 and counts.get("%s", 0) == 1, "_format_specifier_counts() counts %%d and %%s independently (got %s)" % str(counts))
+
+
+## Fix brief item M2: "%%" (literal percent, GDScript's/Python-style "%"
+## string formatting) must be consumed as a pair and never miscounted as —
+## or bled into — a real specifier. Naively pairing every "%" with
+## whatever follows would misread "%%d" (a literal "%" followed by a
+## literal "d", zero specifiers) as one %d specifier, by treating the
+## second "%" as the start of a new pair with the trailing "d".
+func _test_format_specifier_counts_ignores_literal_percent_pairs() -> void:
+	var counts: Dictionary = _event_db._format_specifier_counts("%%d %s%%s %d")
+	_check(counts.get("%d", 0) == 1 and counts.get("%s", 0) == 1, "_format_specifier_counts() does not miscount '%%d'/'%%s' literal-percent pairs as specifiers (got %s)" % str(counts))
 
 
 func _test_validate_format_specifiers_flags_mismatch() -> void:

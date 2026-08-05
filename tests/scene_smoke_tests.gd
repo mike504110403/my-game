@@ -120,10 +120,15 @@ func _test_ending_smoke(check: Callable) -> void:
 
 
 ## T1 soft lock (fix brief item T1, part 1): main_menu must not start a run
-## against known-bad data. Breaks validate() via a fixture ending missing
-## its required tone field (same white-box technique the EventDB/EventState
-## tests use), calls the real _on_start_pressed() method directly on an
-## instantiated scene, and checks EventState.active was never assigned.
+## against known-bad data. Breaks validate_data() via a fixture ending
+## missing its required tone field (same white-box technique the EventDB/
+## EventState tests use), calls the real _on_start_pressed() method
+## directly on an instantiated scene, and checks EventState.active was
+## never assigned. Deliberately asserts validate_data() specifically in the
+## setup step (not the wider validate()) — that's the exact call
+## main_menu.gd's gate makes post-BLOCKER-fix (see EventDB.validate_data()'s
+## doc comment and tools/export_smoke.gd for why the wider validate() must
+## never be what gates the "Start" button).
 func _test_main_menu_start_blocked_when_validate_fails(check: Callable) -> void:
 	EventState.active = null
 	# Untyped on purpose — see event_state_tests.gd's matching fixture-access
@@ -131,12 +136,12 @@ func _test_main_menu_start_blocked_when_validate_fails(check: Callable) -> void:
 	var db = _root().get_node_or_null("EventDB")
 	db._endings["ending_fixture_soft_lock"] = {"id": "ending_fixture_soft_lock", "text_key": "ending_calm.text"}
 	db._ending_order.append("ending_fixture_soft_lock")
-	check.call(not db.validate().is_empty(), "T1 soft lock setup: the fixture ending (missing tone) makes EventDB.validate() report errors")
+	check.call(not db.validate_data().is_empty(), "T1 soft lock setup: the fixture ending (missing tone) makes EventDB.validate_data() report errors")
 
 	var instance := _instantiate(check, "res://scenes/main_menu.tscn", "scene smoke: main_menu soft lock")
 	if instance != null:
 		instance.call("_on_start_pressed")
-		check.call(EventState.active == null, "T1 soft lock: main_menu's _on_start_pressed() does not start a run when EventDB.validate() reports errors")
+		check.call(EventState.active == null, "T1 soft lock: main_menu's _on_start_pressed() does not start a run when EventDB.validate_data() reports errors")
 	_free(instance)
 
 	db.reload()

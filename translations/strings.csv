@@ -18,9 +18,8 @@ ev_alley.choice_search_again,Search the alley more carefully,更仔細地搜索�
 ev_alley.choice_door,Unlock the door with the brass key,用黃銅鑰匙打開這扇門
 ev_alley.choice_wait,"Wait quietly, trusting what you found",靜靜等待，相信你找到的東西
 ev_alley.choice_avoid,Push forward without looking back,頭也不回地向前推進
-ev_alley.choice_listen,Listen to the whispers behind the wall,聽牆內的低語
-ev_alley.choice_pry_door,Pry the door open with your bare hands,徒手撬開這扇門
-ev_alley.choice_grapple,Grapple with whatever is moving in the dark,在黑暗中與某物搏鬥
+ev_alley.choice_listen,Press your ear to the wall and listen to the whispers,把耳朵貼上牆，聽那陣低語
+ev_alley.choice_pry_door,Force the door open with your bare hands,赤手空拳硬撬開那扇門
 ev_ritual.text,Candlelight gutters over a circle of half-erased symbols. Someone — or something — was here recently.,燭光在一圈半褪色的符號上搖曳。有人——或有什麼東西——最近來過這裡。
 ev_ritual.choice_insight,Read the symbols as if you always knew them,像是你早已通曉般讀出那些符號
 ev_ritual.choice_pray,Steady your mind and pray,穩住心神，開始祈禱
@@ -28,6 +27,7 @@ ev_ritual.choice_scrape,Scrape the symbols away with your bare hands,用雙手�
 ev_finale.text,"The fog thins. Somewhere above, the sky is starting to look like a sky again.",濃霧漸漸散去。在頭頂上方，天空開始重新看起來像是一片天空。
 ev_finale.choice_rest,Catch your breath before going on,在繼續前進之前喘口氣
 ev_finale.choice_accept,Walk toward the grey light,朝灰色的光走去
+ev_finale.choice_grapple,Grapple with whatever is moving in the dark,在黑暗中與某物搏鬥
 ev_madness_onset.text,The symbols keep reading themselves behind your eyes. You no longer remember which thoughts are yours.,那些符號不斷在你眼底自行讀出。你已經分不清哪些念頭還是你自己的。
 ev_madness_onset.choice_succumb,Stop fighting it,不再抵抗
 ending_calm.text,"You make it out. The city looks the same as it always did, and that is somehow the worst part.",你活著走了出去。城市看起來一如往常，而這竟是最可怕的部分。

@@ -14,18 +14,39 @@ extends RefCounted
 ## fraction of a second even though it is a full exhaustive search, not a
 ## sampled one.
 ##
+## Traversal is a true breadth-first search (a growing array read through an
+## advancing head index, rather than Array.pop_front()'s O(n) cost) — not
+## just "exhaustive" but specifically BFS, because the P1 fix-round review
+## also uses this file to guard the shortest path to 'ending_calm': a
+## review MAJOR found a 2-choice shortcut straight to ending_calm from the
+## default start (a resource-draining choice at ev_alley that declared
+## ending_calm as its normal transition — reachable in one hop from
+## ev_start, one from ev_alley). The fix relocated that choice to
+## ev_finale, three hops deep by construction (ev_start -> ev_alley ->
+## ev_ritual -> ev_finale is the shortest route through the graph), and
+## this file now asserts the shortest path to 'ending_calm' is >= 4 choices
+## so that shortcut can't quietly come back. BFS visits every state in
+## non-decreasing depth order, so the first time a given state (or a given
+## ending) is discovered is provably via a shortest path — a DFS/stack
+## traversal could discover a state via a longer path first and never
+## revisit it once memoized, silently under-reporting the shortest depth.
+##
 ## This is a content-shape guard, not a rule-engine test: it guards exactly
-## the three placeholder-content reachability claims the P1 fix brief
-## requires — that the default start can reach ev_madness_onset, that it
-## can end at both 'death' and 'ending_madness', and that ev_ritual's
-## 'insight' choice can become visible (san <= its san_max) at some
-## reachable state. A content edit to events.json that removes or shortens
-## ev_alley's resource-draining loop (listen/pry_door) enough to make any
-## of these unreachable turns this red. EventState's rule logic itself
-## (gating, clamping, settlement order, forced transitions) is unit-tested
-## separately in event_state_tests.gd — this file never duplicates that.
+## the placeholder-content reachability claims the P1 fix brief requires —
+## that the default start can reach ev_madness_onset, that it can end at
+## 'death', 'ending_madness', and 'ending_calm', that ev_ritual's 'insight'
+## choice can become visible (san <= its san_max) at some reachable state,
+## and that 'ending_calm' cannot be reached in fewer than 4 choices.
+## EventState's rule logic itself (gating, clamping, settlement order,
+## forced transitions) is unit-tested separately in event_state_tests.gd —
+## this file never duplicates that.
 
 const EventState := preload("res://src/events/event_state.gd")
+
+## The shortest path to any ending must clear ev_start -> ev_alley ->
+## ev_ritual -> ev_finale (3 hops) plus the choice that actually declares
+## the ending (1 more) — see the header note above.
+const MIN_STEPS_TO_ENDING_CALM := 4
 
 
 func run(check: Callable) -> void:
@@ -41,6 +62,15 @@ func run(check: Callable) -> void:
 	check.call(
 		result.get("reached_endings", {}).has("ending_madness"),
 		"reachability: default start (no config) can end the run at 'ending_madness'"
+	)
+	check.call(
+		result.get("reached_endings", {}).has("ending_calm"),
+		"reachability: default start (no config) can end the run at 'ending_calm'"
+	)
+	var ending_calm_depth: int = result.get("reached_endings", {}).get("ending_calm", -1)
+	check.call(
+		ending_calm_depth >= MIN_STEPS_TO_ENDING_CALM,
+		"reachability: shortest path to 'ending_calm' is >= %d choices (got %d) — guards against a resource-draining choice shortcutting straight to it" % [MIN_STEPS_TO_ENDING_CALM, ending_calm_depth]
 	)
 	check.call(
 		result.get("insight_visible", false),
@@ -70,6 +100,8 @@ func _clone(state: EventState) -> EventState:
 ## encounter_count is deliberately excluded from the key: it never affects
 ## future gating/effects, so folding it in would make the memoization
 ## useless (every state would look "new" forever along a looping choice).
+## Depth (steps taken to reach a state) is tracked separately in _explore()
+## precisely because it must NOT be part of identity here.
 func _state_key(state: EventState) -> String:
 	var items: Array = state._items.duplicate()
 	items.sort()
@@ -90,19 +122,27 @@ func _explore() -> Dictionary:
 		push_error("reachability: default setup_run() failed unexpectedly: %s" % str(setup_errors))
 		return {"explored": 0, "reached_events": {}, "reached_endings": {}, "insight_visible": false}
 
-	var visited: Dictionary = {}
 	var reached_events: Dictionary = {}
-	var reached_endings: Dictionary = {}
+	var reached_endings: Dictionary = {}  # ending id -> shortest depth (in choices) to reach it
 	var insight_visible := false
 
-	var stack: Array = [start]
-	visited[_state_key(start)] = true
+	# BFS via a growing array + advancing head index (never removing
+	# elements) instead of Array.pop_front(), which is O(n) per call in
+	# GDScript — see the header note on why this must be true BFS order.
+	var queue: Array = [start]
+	var start_key := _state_key(start)
+	var visited: Dictionary = {start_key: true}
+	var depths: Dictionary = {start_key: 0}
+	var head := 0
 
-	while not stack.is_empty():
-		var state: EventState = stack.pop_back()
+	while head < queue.size():
+		var state: EventState = queue[head]
+		head += 1
+		var depth: int = depths[_state_key(state)]
 
 		if state.outcome() != "":
-			reached_endings[state.outcome()] = true
+			if not reached_endings.has(state.outcome()) or depth < reached_endings[state.outcome()]:
+				reached_endings[state.outcome()] = depth
 			continue
 
 		var event: Dictionary = state.current_event()
@@ -127,7 +167,8 @@ func _explore() -> Dictionary:
 			if visited.has(key):
 				continue
 			visited[key] = true
-			stack.append(branch)
+			depths[key] = depth + 1
+			queue.append(branch)
 
 	return {
 		"explored": visited.size(),
