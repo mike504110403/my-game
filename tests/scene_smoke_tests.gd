@@ -46,6 +46,7 @@ func run(check: Callable) -> void:
 	_test_main_menu_smoke(check)
 	_test_event_smoke(check)
 	_test_ending_smoke(check)
+	_test_main_menu_start_blocked_when_validate_fails(check)
 
 
 func _root() -> Node:
@@ -116,3 +117,38 @@ func _test_ending_smoke(check: Callable) -> void:
 	var instance := _instantiate(check, "res://scenes/ending.tscn", "scene smoke: ending")
 	_free(instance)
 	EventState.active = null
+
+
+## T1 soft lock (fix brief item T1, part 1): main_menu must not start a run
+## against known-bad data. Breaks validate() via a fixture ending missing
+## its required tone field (same white-box technique the EventDB/EventState
+## tests use), calls the real _on_start_pressed() method directly on an
+## instantiated scene, and checks EventState.active was never assigned.
+func _test_main_menu_start_blocked_when_validate_fails(check: Callable) -> void:
+	EventState.active = null
+	# Untyped on purpose — see event_state_tests.gd's matching fixture-access
+	# helper for why a static type can't be inferred here.
+	var db = _root().get_node_or_null("EventDB")
+	db._endings["ending_fixture_soft_lock"] = {"id": "ending_fixture_soft_lock", "text_key": "ending_calm.text"}
+	db._ending_order.append("ending_fixture_soft_lock")
+	check.call(not db.validate().is_empty(), "T1 soft lock setup: the fixture ending (missing tone) makes EventDB.validate() report errors")
+
+	var instance := _instantiate(check, "res://scenes/main_menu.tscn", "scene smoke: main_menu soft lock")
+	if instance != null:
+		instance.call("_on_start_pressed")
+		check.call(EventState.active == null, "T1 soft lock: main_menu's _on_start_pressed() does not start a run when EventDB.validate() reports errors")
+	_free(instance)
+
+	db.reload()
+	EventState.active = null
+
+
+# Note: event.gd's matching defensive branch (_refresh() redirecting to the
+# main menu when current_event() is empty but outcome() isn't) is not
+# covered by an equivalent scene-instantiation test here. get_tree() is
+# unavailable on a node whose _ready() is force-propagated synchronously by
+# this file's _instantiate() helper (see its header comment on why _ready()
+# is forced at all) — the same reason none of event.gd's/ending.gd's other
+# pre-existing "redirect to main menu" defensive branches (EventState.active
+# == null, outcome() == "") are exercised through scene instantiation
+# either. That two-line branch is reviewed by inspection instead.
