@@ -1,0 +1,102 @@
+[
+  {
+    "id": "ev_start",
+    "art": "",
+    "text_key": "ev_start.text",
+    "choices": [
+      {
+        "id": "flee",
+        "text_key": "ev_start.choice_flee",
+        "effects": { "hp": -15, "goto": "ev_alley" }
+      },
+      {
+        "id": "search",
+        "text_key": "ev_start.choice_search",
+        "effects": { "add_item": "brass_key", "set_flag": "searched", "goto": "ev_alley" }
+      }
+    ]
+  },
+  {
+    "id": "ev_alley",
+    "art": "",
+    "text_key": "ev_alley.text",
+    "choices": [
+      {
+        "id": "search_again",
+        "text_key": "ev_alley.choice_search_again",
+        "effects": { "set_flag": "searched", "goto": "ev_alley" }
+      },
+      {
+        "id": "door",
+        "text_key": "ev_alley.choice_door",
+        "requires": { "item": "brass_key" },
+        "effects": { "remove_item": "brass_key", "goto": "ev_ritual" }
+      },
+      {
+        "id": "wait",
+        "text_key": "ev_alley.choice_wait",
+        "requires": { "flag": "searched" },
+        "effects": { "goto": "ev_ritual" }
+      },
+      {
+        "id": "avoid",
+        "text_key": "ev_alley.choice_avoid",
+        "requires": { "not_flag": "searched" },
+        "effects": { "san": -10, "goto": "ev_ritual" }
+      }
+    ]
+  },
+  {
+    "id": "ev_ritual",
+    "art": "",
+    "text_key": "ev_ritual.text",
+    "choices": [
+      {
+        "id": "insight",
+        "text_key": "ev_ritual.choice_insight",
+        "requires": { "san_max": 20 },
+        "effects": { "goto": "ev_finale" }
+      },
+      {
+        "id": "pray",
+        "text_key": "ev_ritual.choice_pray",
+        "requires": { "san_min": 25 },
+        "effects": { "san": 5, "goto": "ev_finale" }
+      },
+      {
+        "id": "flee",
+        "text_key": "ev_ritual.choice_flee",
+        "effects": { "hp": -20, "goto": "ev_finale" }
+      }
+    ]
+  },
+  {
+    "id": "ev_finale",
+    "art": "",
+    "text_key": "ev_finale.text",
+    "choices": [
+      {
+        "id": "rest",
+        "text_key": "ev_finale.choice_rest",
+        "effects": { "hp": 999, "goto": "ev_finale" }
+      },
+      {
+        "id": "accept",
+        "text_key": "ev_finale.choice_accept",
+        "effects": { "ending": "ending_calm" }
+      }
+    ]
+  },
+  {
+    "id": "ev_madness_onset",
+    "art": "",
+    "text_key": "ev_madness_onset.text",
+    "choices": [
+      {
+        "id": "succumb",
+        "text_key": "ev_madness_onset.choice_succumb",
+        "effects": { "ending": "ending_madness" }
+      }
+    ]
+  }
+]

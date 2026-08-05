@@ -1,8 +1,8 @@
 extends Control
-## Main menu — wires "Start" to a fresh RunState and the first encounter.
+## Main menu — wires "Start" to a fresh EventState and the first event.
 ## All player-visible strings go through tr(key); no hardcoded literals.
 
-const RunState := preload("res://src/run/run_state.gd")
+const EventState := preload("res://src/events/event_state.gd")
 
 const BACKGROUND_PATH := "res://assets/art/bg/menu.png"
 
@@ -33,16 +33,16 @@ func _load_background() -> void:
 
 func _on_start_pressed() -> void:
 	SFX.play("click")
-	var run := RunState.new()
+	var state := EventState.new()
 	var rng := RandomNumberGenerator.new()
 	rng.randomize()
-	var errors: Array = run.setup_run(rng)
+	var errors: Array = state.setup_run(rng)
 	if not errors.is_empty():
-		push_error("RunState.setup_run() failed: %s" % str(errors))
+		push_error("EventState.setup_run() failed: %s" % str(errors))
 		return
 
-	RunState.active = run
-	get_tree().change_scene_to_file("res://scenes/battle.tscn")
+	EventState.active = state
+	get_tree().change_scene_to_file("res://scenes/event.tscn")
 
 
 func _on_quit_pressed() -> void:

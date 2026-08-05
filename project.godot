@@ -18,7 +18,7 @@ config/icon="res://assets/icon.png"
 
 [autoload]
 
-CardDB="*res://src/data/card_db.gd"
+EventDB="*res://src/data/event_db.gd"
 
 [display]
 

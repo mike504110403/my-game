@@ -1,0 +1,490 @@
+extends RefCounted
+## Unit + integration tests for src/events/event_state.gd, run from
+## tests/run_tests.gd (single test entry point, no separate `-s` target).
+##
+## Style matches the old battle_state_tests.gd: each test calls the shared
+## `check` Callable (bound to the runner's _check) with (condition, message).
+##
+## Event/ending ids referenced below come from the real res://data/events.json
+## (5-event placeholder chain) and res://data/endings.json (3 endings) — no
+## fixture data is invented; see CLAUDE.md "資料驅動" convention. The chain:
+##   ev_start   -> flee (hp-loss) / search (add_item+set_flag) -> ev_alley
+##   ev_alley   -> search_again (set_flag, loops) / door (item gate,
+##                 remove_item) / wait (flag gate) / avoid (not_flag gate,
+##                 san-loss) -> ev_ritual
+##   ev_ritual  -> insight (san_max gate) / pray (san_min gate, san heal) /
+##                 flee (hp-loss) -> ev_finale
+##   ev_finale  -> rest (hp heal, loops) / accept -> ending "ending_calm"
+##   ev_madness_onset -> succumb -> ending "ending_madness"
+## setup_run()'s entry_event config lets every test jump straight to the
+## event under test instead of always walking the chain from ev_start.
+
+const EventState := preload("res://src/events/event_state.gd")
+
+
+func run(check: Callable) -> void:
+	_test_setup_defaults(check)
+	_test_setup_custom_config(check)
+	_test_setup_unknown_key_rejected(check)
+	_test_setup_max_hp_not_positive_rejected(check)
+	_test_setup_start_hp_exceeds_max_hp_rejected(check)
+	_test_setup_max_san_not_positive_rejected(check)
+	_test_setup_start_san_exceeds_max_san_rejected(check)
+	_test_setup_start_san_negative_rejected(check)
+	_test_setup_start_items_non_array_rejected(check)
+	_test_setup_start_items_non_string_entry_rejected(check)
+	_test_setup_entry_event_unknown_rejected(check)
+	_test_setup_reentry_fully_resets(check)
+
+	_test_gate_san_max_hides_choice(check)
+	_test_gate_san_min_disables_choice(check)
+	_test_gate_item_disables_choice(check)
+	_test_gate_flag_disables_choice(check)
+	_test_gate_not_flag_disables_choice(check)
+
+	_test_effect_hp_loss_clamped_at_zero(check)
+	_test_effect_hp_heal_clamped_at_max(check)
+	_test_effect_san_loss_clamped_at_zero(check)
+	_test_effect_san_heal_clamped_at_max(check)
+	_test_effect_add_item(check)
+	_test_effect_remove_item(check)
+	_test_effect_set_flag(check)
+	_test_effect_goto_advances_current_event(check)
+	_test_effect_ending_sets_outcome(check)
+
+	_test_forced_death_on_hp_zero_overrides_declared_goto(check)
+	_test_forced_madness_on_san_zero_overrides_declared_goto(check)
+	_test_in_madness_flag_prevents_retrigger(check)
+
+	_test_encounter_count_increments_on_success_only(check)
+	_test_choose_rejects_after_already_ended(check)
+	_test_choose_rejects_disabled_choice_state_unchanged(check)
+	_test_choose_rejects_negative_index(check)
+	_test_choose_rejects_out_of_range_index(check)
+
+	_test_current_event_deep_copy_independence(check)
+	_test_current_event_empty_once_ended(check)
+
+	_test_integration_walkthrough_normal_ending(check)
+	_test_integration_walkthrough_death_ending(check)
+	_test_integration_walkthrough_madness_ending(check)
+
+
+func _new_rng(seed_value: int) -> RandomNumberGenerator:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value
+	return rng
+
+
+func _new_state(config: Dictionary = {}, seed_value: int = 1) -> EventState:
+	var state := EventState.new()
+	var errors: Array = state.setup_run(_new_rng(seed_value), config)
+	if not errors.is_empty():
+		push_error("test helper: setup_run() failed unexpectedly: %s" % str(errors))
+	return state
+
+
+func _choice_index(event: Dictionary, choice_id: String) -> int:
+	var choices: Array = event.get("choices", [])
+	for i in range(choices.size()):
+		if String(choices[i].get("id", "")) == choice_id:
+			return i
+	return -1
+
+
+# ---------------------------------------------------------------------------
+# setup_run()
+# ---------------------------------------------------------------------------
+
+func _test_setup_defaults(check: Callable) -> void:
+	var state := EventState.new()
+	var errors: Array = state.setup_run(_new_rng(1))
+	check.call(errors.is_empty(), "setup_run() with no config returns no errors (got: %s)" % str(errors))
+	check.call(state.hp() == 70 and state.max_hp() == 70, "default hp/max_hp is 70/70")
+	check.call(state.san() == 50 and state.max_san() == 50, "default san/max_san is 50/50")
+	check.call(state.items().is_empty(), "default items() is empty")
+	check.call(state.flags().is_empty(), "default flags() is empty")
+	check.call(state.outcome() == "", "default outcome() is empty (ongoing)")
+	check.call(state.encounter_count() == 0, "default encounter_count() is 0")
+	check.call(String(state.current_event().get("id", "")) == "ev_start", "default entry event is the first event in events.json ('ev_start')")
+
+
+func _test_setup_custom_config(check: Callable) -> void:
+	var state := _new_state({
+		"start_hp": 30, "max_hp": 40,
+		"start_san": 10, "max_san": 20,
+		"start_items": ["brass_key"],
+		"entry_event": "ev_ritual",
+	})
+	check.call(state.hp() == 30 and state.max_hp() == 40, "custom start_hp/max_hp applied")
+	check.call(state.san() == 10 and state.max_san() == 20, "custom start_san/max_san applied")
+	check.call(state.items() == ["brass_key"], "custom start_items applied")
+	check.call(String(state.current_event().get("id", "")) == "ev_ritual", "custom entry_event applied")
+
+
+func _test_setup_unknown_key_rejected(check: Callable) -> void:
+	var state := EventState.new()
+	var errors: Array = state.setup_run(_new_rng(1), {"bogus_key": 1})
+	check.call(not errors.is_empty(), "setup_run() with an unknown config key returns a non-empty error list")
+
+
+func _test_setup_max_hp_not_positive_rejected(check: Callable) -> void:
+	var state := EventState.new()
+	var errors: Array = state.setup_run(_new_rng(1), {"max_hp": 0})
+	check.call(not errors.is_empty(), "setup_run() config: max_hp <= 0 is rejected")
+
+
+func _test_setup_start_hp_exceeds_max_hp_rejected(check: Callable) -> void:
+	var state := EventState.new()
+	var errors: Array = state.setup_run(_new_rng(1), {"max_hp": 10, "start_hp": 20})
+	check.call(not errors.is_empty(), "setup_run() config: start_hp > max_hp is rejected")
+
+
+func _test_setup_max_san_not_positive_rejected(check: Callable) -> void:
+	var state := EventState.new()
+	var errors: Array = state.setup_run(_new_rng(1), {"max_san": -1})
+	check.call(not errors.is_empty(), "setup_run() config: max_san <= 0 is rejected")
+
+
+func _test_setup_start_san_exceeds_max_san_rejected(check: Callable) -> void:
+	var state := EventState.new()
+	var errors: Array = state.setup_run(_new_rng(1), {"max_san": 10, "start_san": 20})
+	check.call(not errors.is_empty(), "setup_run() config: start_san > max_san is rejected")
+
+
+func _test_setup_start_san_negative_rejected(check: Callable) -> void:
+	var state := EventState.new()
+	var errors: Array = state.setup_run(_new_rng(1), {"start_san": -5})
+	check.call(not errors.is_empty(), "setup_run() config: negative start_san is rejected")
+
+
+func _test_setup_start_items_non_array_rejected(check: Callable) -> void:
+	var state := EventState.new()
+	var errors: Array = state.setup_run(_new_rng(1), {"start_items": "brass_key"})
+	check.call(not errors.is_empty(), "setup_run() config: non-Array start_items is rejected")
+
+
+func _test_setup_start_items_non_string_entry_rejected(check: Callable) -> void:
+	var state := EventState.new()
+	var errors: Array = state.setup_run(_new_rng(1), {"start_items": [1, 2]})
+	check.call(not errors.is_empty(), "setup_run() config: non-String start_items entries are rejected")
+
+
+func _test_setup_entry_event_unknown_rejected(check: Callable) -> void:
+	var state := EventState.new()
+	var errors: Array = state.setup_run(_new_rng(1), {"entry_event": "does_not_exist"})
+	check.call(not errors.is_empty(), "setup_run() config: unknown entry_event is rejected")
+
+
+## setup_run() called again on an already-used instance must be a complete
+## reset, not a merge with leftover state from the first run.
+func _test_setup_reentry_fully_resets(check: Callable) -> void:
+	var state := _new_state({"entry_event": "ev_start"})
+	var search_index := _choice_index(state.current_event(), "search")
+	state.choose(search_index)
+	check.call(state.items().size() == 1 and state.encounter_count() == 1, "setup: first run advanced state before re-entry (sanity check on the test itself)")
+
+	var errors: Array = state.setup_run(_new_rng(2), {"start_hp": 50})
+	check.call(errors.is_empty(), "second setup_run() call succeeds")
+	check.call(state.items().is_empty(), "setup_run() re-entry clears items()")
+	check.call(state.flags().is_empty(), "setup_run() re-entry clears flags()")
+	check.call(state.encounter_count() == 0, "setup_run() re-entry resets encounter_count() to 0")
+	check.call(state.outcome() == "", "setup_run() re-entry resets outcome() to empty")
+	check.call(state.hp() == 50, "setup_run() re-entry applies the new config's start_hp")
+	check.call(String(state.current_event().get("id", "")) == "ev_start", "setup_run() re-entry resets current event back to the entry event")
+
+
+# ---------------------------------------------------------------------------
+# Gating (current_event()'s visible/enabled/locked_reason)
+# ---------------------------------------------------------------------------
+
+## MAJOR mutation target (brief acceptance criterion 3, ★1): removing the
+## san_max hide-check in EventState._evaluate_choice() turns this red — the
+## 'insight' choice on ev_ritual would then also show up (visible=true) at
+## high SAN, when it must only ever be visible at san <= 20.
+func _test_gate_san_max_hides_choice(check: Callable) -> void:
+	var low_san := _new_state({"entry_event": "ev_ritual", "start_san": 10})
+	var insight_low: Dictionary = low_san.current_event().get("choices", [])[_choice_index(low_san.current_event(), "insight")]
+	check.call(bool(insight_low.get("visible", false)), "gate san_max: 'insight' is visible at san (10) <= san_max (20)")
+
+	var high_san := _new_state({"entry_event": "ev_ritual", "start_san": 30})
+	var insight_high: Dictionary = high_san.current_event().get("choices", [])[_choice_index(high_san.current_event(), "insight")]
+	check.call(not bool(insight_high.get("visible", true)), "gate san_max: 'insight' is hidden at san (30) > san_max (20)")
+
+
+func _test_gate_san_min_disables_choice(check: Callable) -> void:
+	var low_san := _new_state({"entry_event": "ev_ritual", "start_san": 10})
+	var pray_low: Dictionary = low_san.current_event().get("choices", [])[_choice_index(low_san.current_event(), "pray")]
+	check.call(bool(pray_low.get("visible", false)) and not bool(pray_low.get("enabled", true)), "gate san_min: 'pray' is visible but disabled at san (10) < san_min (25)")
+	check.call(String(pray_low.get("locked_reason", "")) == "ui.event.locked_san", "gate san_min: locked_reason is ui.event.locked_san")
+
+	var high_san := _new_state({"entry_event": "ev_ritual", "start_san": 30})
+	var pray_high: Dictionary = high_san.current_event().get("choices", [])[_choice_index(high_san.current_event(), "pray")]
+	check.call(bool(pray_high.get("enabled", false)), "gate san_min: 'pray' is enabled at san (30) >= san_min (25)")
+
+
+func _test_gate_item_disables_choice(check: Callable) -> void:
+	var without_key := _new_state({"entry_event": "ev_alley"})
+	var door_without: Dictionary = without_key.current_event().get("choices", [])[_choice_index(without_key.current_event(), "door")]
+	check.call(bool(door_without.get("visible", false)) and not bool(door_without.get("enabled", true)), "gate item: 'door' is visible but disabled without brass_key")
+	check.call(String(door_without.get("locked_reason", "")) == "ui.event.locked_item", "gate item: locked_reason is ui.event.locked_item")
+
+	var with_key := _new_state({"entry_event": "ev_alley", "start_items": ["brass_key"]})
+	var door_with: Dictionary = with_key.current_event().get("choices", [])[_choice_index(with_key.current_event(), "door")]
+	check.call(bool(door_with.get("enabled", false)), "gate item: 'door' is enabled with brass_key")
+
+
+func _test_gate_flag_disables_choice(check: Callable) -> void:
+	var state := _new_state({"entry_event": "ev_alley"})
+	var wait_before: Dictionary = state.current_event().get("choices", [])[_choice_index(state.current_event(), "wait")]
+	check.call(not bool(wait_before.get("enabled", true)), "gate flag: 'wait' is disabled before the 'searched' flag is set")
+	check.call(String(wait_before.get("locked_reason", "")) == "ui.event.locked_flag", "gate flag: locked_reason is ui.event.locked_flag")
+
+	state.choose(_choice_index(state.current_event(), "search_again"))
+	check.call(state.flags().has("searched"), "gate flag: 'search_again' set the 'searched' flag (loops back to ev_alley)")
+	var wait_after: Dictionary = state.current_event().get("choices", [])[_choice_index(state.current_event(), "wait")]
+	check.call(bool(wait_after.get("enabled", false)), "gate flag: 'wait' is enabled once the 'searched' flag is set")
+
+
+func _test_gate_not_flag_disables_choice(check: Callable) -> void:
+	var state := _new_state({"entry_event": "ev_alley"})
+	var avoid_before: Dictionary = state.current_event().get("choices", [])[_choice_index(state.current_event(), "avoid")]
+	check.call(bool(avoid_before.get("enabled", false)), "gate not_flag: 'avoid' is enabled before the 'searched' flag is set")
+
+	state.choose(_choice_index(state.current_event(), "search_again"))
+	var avoid_after: Dictionary = state.current_event().get("choices", [])[_choice_index(state.current_event(), "avoid")]
+	check.call(not bool(avoid_after.get("enabled", true)), "gate not_flag: 'avoid' is disabled once the 'searched' flag is set")
+	check.call(String(avoid_after.get("locked_reason", "")) == "ui.event.locked_flag", "gate not_flag: locked_reason is ui.event.locked_flag")
+
+
+# ---------------------------------------------------------------------------
+# Effects
+# ---------------------------------------------------------------------------
+
+func _test_effect_hp_loss_clamped_at_zero(check: Callable) -> void:
+	var state := _new_state({"entry_event": "ev_start", "start_hp": 10, "max_hp": 70})
+	var result: Dictionary = state.choose(_choice_index(state.current_event(), "flee"))
+	check.call(result.get("ok", false), "effect hp: choosing 'flee' succeeds")
+	check.call(state.hp() == 0, "effect hp: loss of 15 from start_hp 10 clamps at 0, not negative")
+	check.call(int(result.get("applied", {}).get("hp_delta", 1)) == -10, "effect hp: applied.hp_delta reports the actual clamped delta (-10, not -15)")
+
+
+func _test_effect_hp_heal_clamped_at_max(check: Callable) -> void:
+	var state := _new_state({"entry_event": "ev_finale", "start_hp": 65, "max_hp": 70})
+	var result: Dictionary = state.choose(_choice_index(state.current_event(), "rest"))
+	check.call(state.hp() == 70, "effect hp: heal of 999 clamps at max_hp (70), not overshooting")
+	check.call(int(result.get("applied", {}).get("hp_delta", -1)) == 5, "effect hp: applied.hp_delta reports the actual clamped delta (+5, not +999)")
+
+
+func _test_effect_san_loss_clamped_at_zero(check: Callable) -> void:
+	var state := _new_state({"entry_event": "ev_alley", "start_san": 5, "max_san": 50})
+	# 'avoid' requires not_flag('searched'), which holds by default at entry.
+	var result: Dictionary = state.choose(_choice_index(state.current_event(), "avoid"))
+	check.call(result.get("ok", false), "effect san: choosing 'avoid' succeeds")
+	check.call(state.san() == 0, "effect san: loss of 10 from start_san 5 clamps at 0, not negative")
+
+
+func _test_effect_san_heal_clamped_at_max(check: Callable) -> void:
+	var state := _new_state({"entry_event": "ev_ritual", "start_san": 48, "max_san": 50})
+	var result: Dictionary = state.choose(_choice_index(state.current_event(), "pray"))
+	check.call(state.san() == 50, "effect san: heal of 5 from san 48 clamps at max_san (50), not overshooting")
+	check.call(int(result.get("applied", {}).get("san_delta", -1)) == 2, "effect san: applied.san_delta reports the actual clamped delta (+2, not +5)")
+
+
+func _test_effect_add_item(check: Callable) -> void:
+	var state := _new_state({"entry_event": "ev_start"})
+	var result: Dictionary = state.choose(_choice_index(state.current_event(), "search"))
+	check.call(state.items().has("brass_key"), "effect add_item: 'search' adds brass_key to items()")
+	check.call(String(result.get("applied", {}).get("added_item", "")) == "brass_key", "effect add_item: applied.added_item reports 'brass_key'")
+
+
+func _test_effect_remove_item(check: Callable) -> void:
+	var state := _new_state({"entry_event": "ev_alley", "start_items": ["brass_key"]})
+	var result: Dictionary = state.choose(_choice_index(state.current_event(), "door"))
+	check.call(not state.items().has("brass_key"), "effect remove_item: 'door' removes brass_key from items()")
+	check.call(String(result.get("applied", {}).get("removed_item", "")) == "brass_key", "effect remove_item: applied.removed_item reports 'brass_key'")
+
+
+func _test_effect_set_flag(check: Callable) -> void:
+	var state := _new_state({"entry_event": "ev_start"})
+	var result: Dictionary = state.choose(_choice_index(state.current_event(), "search"))
+	check.call(state.flags().has("searched"), "effect set_flag: 'search' sets the 'searched' flag")
+	check.call(String(result.get("applied", {}).get("set_flag", "")) == "searched", "effect set_flag: applied.set_flag reports 'searched'")
+
+
+func _test_effect_goto_advances_current_event(check: Callable) -> void:
+	var state := _new_state({"entry_event": "ev_start"})
+	state.choose(_choice_index(state.current_event(), "flee"))
+	check.call(String(state.current_event().get("id", "")) == "ev_alley", "effect goto: 'flee' advances current_event() to 'ev_alley'")
+
+
+func _test_effect_ending_sets_outcome(check: Callable) -> void:
+	var state := _new_state({"entry_event": "ev_finale"})
+	var result: Dictionary = state.choose(_choice_index(state.current_event(), "accept"))
+	check.call(state.outcome() == "ending_calm", "effect ending: 'accept' sets outcome() to 'ending_calm'")
+	check.call(String(result.get("outcome", "")) == "ending_calm", "effect ending: choose()'s returned outcome matches state.outcome()")
+
+
+# ---------------------------------------------------------------------------
+# Forced transitions (settlement order: hp/san adjust -> item/flag ->
+# forced transition check -> declared transition, only if no forced one fired)
+# ---------------------------------------------------------------------------
+
+## MAJOR mutation target (brief acceptance criterion 3, ★2): removing the
+## hp<=0 forced-death check in EventState._resolve_transition() turns this
+## red — the run would instead follow 'flee's declared goto to ev_finale
+## with outcome() still empty, instead of ending at "death".
+func _test_forced_death_on_hp_zero_overrides_declared_goto(check: Callable) -> void:
+	var state := _new_state({"entry_event": "ev_ritual", "start_hp": 15, "max_hp": 70})
+	var result: Dictionary = state.choose(_choice_index(state.current_event(), "flee"))
+	check.call(state.hp() == 0, "forced death: hp clamps to 0 from the -20 hp effect")
+	check.call(state.outcome() == "death", "forced death: outcome() becomes 'death', not 'ev_finale' (flee's declared goto)")
+	check.call(String(result.get("applied", {}).get("transition", "")) == "forced_death", "forced death: applied.transition reports 'forced_death'")
+	check.call(state.current_event().is_empty(), "forced death: current_event() is empty once the run has ended")
+
+
+func _test_forced_madness_on_san_zero_overrides_declared_goto(check: Callable) -> void:
+	var state := _new_state({"entry_event": "ev_alley", "start_san": 5, "max_san": 50})
+	var result: Dictionary = state.choose(_choice_index(state.current_event(), "avoid"))
+	check.call(state.san() == 0, "forced madness: san clamps to 0 from the -10 san effect")
+	check.call(state.outcome() == "", "forced madness: run is not yet ended (madness is an event, not an ending)")
+	check.call(String(state.current_event().get("id", "")) == "ev_madness_onset", "forced madness: current_event() becomes 'ev_madness_onset', not 'ev_ritual' (avoid's declared goto)")
+	check.call(state.flags().has("in_madness"), "forced madness: 'in_madness' flag is set")
+	check.call(String(result.get("applied", {}).get("transition", "")) == "forced_madness", "forced madness: applied.transition reports 'forced_madness'")
+
+
+## Once in_madness is set, staying at san==0 must not keep re-forcing a goto
+## back to ev_madness_onset — the choice's own declared transition
+## (ev_madness_onset's only choice, 'succumb', declares ending_madness) must
+## fire normally instead of looping forever.
+func _test_in_madness_flag_prevents_retrigger(check: Callable) -> void:
+	var state := _new_state({"entry_event": "ev_alley", "start_san": 5, "max_san": 50})
+	state.choose(_choice_index(state.current_event(), "avoid"))
+	check.call(String(state.current_event().get("id", "")) == "ev_madness_onset", "in_madness guard: setup — run is at ev_madness_onset with san 0")
+
+	var result: Dictionary = state.choose(_choice_index(state.current_event(), "succumb"))
+	check.call(state.outcome() == "ending_madness", "in_madness guard: 'succumb' reaches its declared ending 'ending_madness' instead of re-forcing madness")
+	check.call(String(result.get("applied", {}).get("transition", "")) == "ending", "in_madness guard: applied.transition reports a normal 'ending', not another 'forced_madness'")
+
+
+# ---------------------------------------------------------------------------
+# encounter_count / reject paths
+# ---------------------------------------------------------------------------
+
+func _test_encounter_count_increments_on_success_only(check: Callable) -> void:
+	var state := _new_state({"entry_event": "ev_start"})
+	check.call(state.encounter_count() == 0, "encounter_count: starts at 0")
+	state.choose(_choice_index(state.current_event(), "flee"))
+	check.call(state.encounter_count() == 1, "encounter_count: +1 after one successful choose()")
+	state.choose(999)
+	check.call(state.encounter_count() == 1, "encounter_count: unaffected by a rejected (invalid index) choose() call")
+
+
+func _test_choose_rejects_after_already_ended(check: Callable) -> void:
+	var state := _new_state({"entry_event": "ev_finale"})
+	state.choose(_choice_index(state.current_event(), "accept"))
+	check.call(state.outcome() == "ending_calm", "already-ended: setup — run has ended at ending_calm")
+
+	var count_before := state.encounter_count()
+	var result: Dictionary = state.choose(0)
+	check.call(not result.get("ok", true), "already-ended: choose() after the run ended returns ok:false")
+	check.call(String(result.get("reason", "")) == "already_ended", "already-ended: reason is 'already_ended'")
+	check.call(state.outcome() == "ending_calm", "already-ended: outcome() is unchanged by the rejected call")
+	check.call(state.encounter_count() == count_before, "already-ended: encounter_count() is unchanged by the rejected call")
+
+
+## MAJOR mutation target (brief acceptance criterion 3, ★3): removing the
+## "not enabled -> reject" check at the top of EventState.choose() turns
+## this red — a disabled/locked choice (here 'door' without brass_key)
+## would then silently execute its effects instead of being refused.
+func _test_choose_rejects_disabled_choice_state_unchanged(check: Callable) -> void:
+	var state := _new_state({"entry_event": "ev_alley"})
+	var door_index := _choice_index(state.current_event(), "door")
+	var items_before := state.items()
+	var event_before := String(state.current_event().get("id", ""))
+	var count_before := state.encounter_count()
+
+	var result: Dictionary = state.choose(door_index)
+	check.call(not result.get("ok", true), "disabled choice: choosing a locked choice ('door' without brass_key) returns ok:false")
+	check.call(String(result.get("reason", "")) == "choice_unavailable", "disabled choice: reason is 'choice_unavailable'")
+	check.call(state.items() == items_before, "disabled choice: items() is unchanged by the rejected call")
+	check.call(String(state.current_event().get("id", "")) == event_before, "disabled choice: current_event() is unchanged by the rejected call")
+	check.call(state.encounter_count() == count_before, "disabled choice: encounter_count() is unchanged by the rejected call")
+
+
+func _test_choose_rejects_negative_index(check: Callable) -> void:
+	var state := _new_state({"entry_event": "ev_start"})
+	var result: Dictionary = state.choose(-1)
+	check.call(not result.get("ok", true), "invalid index: choose(-1) returns ok:false")
+	check.call(String(result.get("reason", "")) == "invalid_index", "invalid index: reason is 'invalid_index' for a negative index")
+	check.call(state.encounter_count() == 0, "invalid index: encounter_count() unaffected by choose(-1)")
+
+
+func _test_choose_rejects_out_of_range_index(check: Callable) -> void:
+	var state := _new_state({"entry_event": "ev_start"})
+	var result: Dictionary = state.choose(999)
+	check.call(not result.get("ok", true), "invalid index: choose(999) returns ok:false")
+	check.call(String(result.get("reason", "")) == "invalid_index", "invalid index: reason is 'invalid_index' for an out-of-range index")
+
+
+# ---------------------------------------------------------------------------
+# Deep copy / current_event() lifecycle
+# ---------------------------------------------------------------------------
+
+func _test_current_event_deep_copy_independence(check: Callable) -> void:
+	var state := _new_state({"entry_event": "ev_start"})
+	var event: Dictionary = state.current_event()
+	event["id"] = "polluted"
+	(event["choices"] as Array).clear()
+
+	var refetched: Dictionary = state.current_event()
+	check.call(String(refetched.get("id", "")) == "ev_start", "current_event(): mutating a returned dict's id does not affect the next call")
+	check.call(not (refetched.get("choices", []) as Array).is_empty(), "current_event(): clearing a returned dict's choices array does not affect the next call")
+
+
+func _test_current_event_empty_once_ended(check: Callable) -> void:
+	var state := _new_state({"entry_event": "ev_finale"})
+	state.choose(_choice_index(state.current_event(), "accept"))
+	check.call(state.current_event().is_empty(), "current_event() returns {} once the run has ended")
+
+
+# ---------------------------------------------------------------------------
+# Integration: full walkthroughs, one per ending, all through the real seam
+# ---------------------------------------------------------------------------
+
+func _test_integration_walkthrough_normal_ending(check: Callable) -> void:
+	var state := _new_state({}, 42)
+	check.call(String(state.current_event().get("id", "")) == "ev_start", "walkthrough (calm): starts at ev_start")
+
+	state.choose(_choice_index(state.current_event(), "search"))
+	check.call(state.items().has("brass_key") and state.flags().has("searched"), "walkthrough (calm): 'search' grants brass_key and sets 'searched'")
+	check.call(String(state.current_event().get("id", "")) == "ev_alley", "walkthrough (calm): advances to ev_alley")
+
+	state.choose(_choice_index(state.current_event(), "door"))
+	check.call(not state.items().has("brass_key"), "walkthrough (calm): 'door' consumes brass_key")
+	check.call(String(state.current_event().get("id", "")) == "ev_ritual", "walkthrough (calm): advances to ev_ritual")
+
+	var hp_before := state.hp()
+	state.choose(_choice_index(state.current_event(), "flee"))
+	check.call(state.hp() == max(0, hp_before - 20), "walkthrough (calm): 'flee' costs 20 hp")
+	check.call(String(state.current_event().get("id", "")) == "ev_finale", "walkthrough (calm): advances to ev_finale")
+
+	state.choose(_choice_index(state.current_event(), "accept"))
+	check.call(state.outcome() == "ending_calm", "walkthrough (calm): ends at 'ending_calm'")
+	check.call(state.encounter_count() == 4, "walkthrough (calm): encounter_count() is 4 after 4 successful choices")
+
+
+func _test_integration_walkthrough_death_ending(check: Callable) -> void:
+	var state := _new_state({"start_hp": 12, "entry_event": "ev_ritual"}, 7)
+	state.choose(_choice_index(state.current_event(), "flee"))
+	check.call(state.outcome() == "death", "walkthrough (death): a low-hp 'flee' ends the run at 'death'")
+	check.call(state.hp() == 0, "walkthrough (death): hp is 0 at the death ending")
+
+
+func _test_integration_walkthrough_madness_ending(check: Callable) -> void:
+	var state := _new_state({"start_san": 8, "entry_event": "ev_alley"}, 13)
+	state.choose(_choice_index(state.current_event(), "avoid"))
+	check.call(String(state.current_event().get("id", "")) == "ev_madness_onset", "walkthrough (madness): a low-san 'avoid' forces the run to ev_madness_onset")
+
+	state.choose(_choice_index(state.current_event(), "succumb"))
+	check.call(state.outcome() == "ending_madness", "walkthrough (madness): 'succumb' ends the run at 'ending_madness'")

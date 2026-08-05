@@ -2,107 +2,30 @@ keys,en,zh_TW
 ui.main_menu.title,Sanity Toll,理智的代價
 ui.main_menu.start,Start Run,開始跑本
 ui.main_menu.quit,Quit,離開
-ui.battle.back,Back to Menu,返回主選單
-ui.battle.hp,HP %d/%d,生命 %d/%d
-ui.battle.san,SAN %d/%d,理智 %d/%d
-ui.battle.energy,Energy %d/%d,能量 %d/%d
-ui.battle.block,Block %d,格擋 %d
-ui.battle.enemy_hp,Enemy HP %d/%d,敵方生命 %d/%d
-ui.battle.deck_discard,Deck %d / Discard %d,牌庫 %d / 棄牌 %d
-ui.battle.intent_damage,Intent: Attack %d,意圖：攻擊 %d
-ui.battle.intent_san,Intent: Drain %d SAN,意圖：侵蝕 %d 理智
-ui.battle.intent_block,Intent: Defend %d,意圖：防禦 %d
-ui.battle.intent_buff,Intent: Empower +%d,意圖：強化 +%d
-ui.battle.intent_unknown,Intent: Unknown,意圖：未知
-ui.battle.end_turn,End Turn,結束回合
-ui.battle.victory,Victory!,勝利！
-ui.battle.defeat,Defeat...,敗北……
-ui.battle.card_button,%s (Cost %d),%s（費用 %d）
-ui.battle.setup_failed,Battle setup failed. Please return to the menu.,戰鬥初始化失敗，請返回主選單。
-ui.battle.run_progress,Encounter %d / %d,遭遇 %d／%d
-ui.reward.title,Choose a Reward,選擇獎勵
-ui.reward.skip,Skip,跳過
-ui.reward.relic_granted,New Relic: %s,獲得新遺物：%s
-ui.settlement.victory,Run Complete — Victory!,跑本結束——勝利！
-ui.settlement.defeat,Run Complete — Defeat...,跑本結束——敗北……
-card.strike.name,Strike,打擊
-card.strike.desc,Deal 6 damage.,造成 6 點傷害。
-card.heavy_blow.name,Heavy Blow,重擊
-card.heavy_blow.desc,Deal 10 damage.,造成 10 點傷害。
-card.cleave.name,Cleave,橫掃
-card.cleave.desc,Deal 5 damage to all enemies.,對所有敵人造成 5 點傷害。
-card.rite_of_blood.name,Rite of Blood,血之儀式
-card.rite_of_blood.desc,Deal 9 damage. Costs 1 Sanity.,造成 9 點傷害。消耗 1 點理智。
-card.defend.name,Defend,防禦
-card.defend.desc,Gain 5 Block.,獲得 5 點格擋。
-card.dodge.name,Dodge,閃避
-card.dodge.desc,Gain 8 Block.,獲得 8 點格擋。
-card.quick_thinking.name,Quick Thinking,急智
-card.quick_thinking.desc,Draw 2 cards.,抽 2 張牌。
-card.forbidden_ritual.name,Forbidden Ritual,禁忌儀式
-card.forbidden_ritual.desc,Draw 3 cards. Costs 2 Sanity.,抽 3 張牌。消耗 2 點理智。
-card.iron_will.name,Iron Will,鋼鐵意志
-card.iron_will.desc,Gain 1 persistent Strength.,獲得 1 點持續力量。
-card.focused_mind.name,Focused Mind,專注心靈
-card.focused_mind.desc,Gain 1 Energy.,獲得 1 點能量。
-card.eldritch_pact.name,Eldritch Pact,魔怪契約
-card.eldritch_pact.desc,Gain 2 Energy. Costs 2 Sanity.,獲得 2 點能量。消耗 2 點理智。
-card.gibbering_fear.name,Gibbering Fear,囈語恐懼
-card.gibbering_fear.desc,Lose 3 Sanity.,損失 3 點理智。
-card.paranoid_delusion.name,Paranoid Delusion,妄想錯覺
-card.paranoid_delusion.desc,Deal 4 damage to yourself.,對自己造成 4 點傷害。
-card.creeping_dread.name,Creeping Dread,漸生恐懼
-card.creeping_dread.desc,Apply Vulnerable to yourself.,對自己施加易傷。
-card.rusty_hook.name,Rusty Hook,生鏽鉤爪
-card.rusty_hook.desc,Deal 3 damage.,造成 3 點傷害。
-card.parting_blow.name,Parting Blow,抽身一擊
-card.parting_blow.desc,Deal 4 damage. Gain 4 Block.,造成 4 點傷害。獲得 4 點格擋。
-card.harpoon_strike.name,Harpoon Strike,魚叉突刺
-card.harpoon_strike.desc,Deal 12 damage.,造成 12 點傷害。
-card.brutal_smash.name,Brutal Smash,蠻力粉碎
-card.brutal_smash.desc,Deal 18 damage.,造成 18 點傷害。
-card.tentacle_lash.name,Tentacle Lash,觸手鞭擊
-card.tentacle_lash.desc,Deal 5 damage. Apply Vulnerable to the enemy.,造成 5 點傷害。使敵人陷入易傷狀態。
-card.chorus_of_screams.name,Chorus of Screams,尖嘯合鳴
-card.chorus_of_screams.desc,Deal 8 damage to all enemies. Apply Vulnerable.,對所有敵人造成 8 點傷害。使敵人陷入易傷狀態。
-card.blood_offering.name,Blood Offering,血之獻祭
-card.blood_offering.desc,Deal 5 damage. Costs 1 Sanity.,造成 5 點傷害。消耗 1 點理智。
-card.ward_of_ash.name,Ward of Ash,灰燼護符
-card.ward_of_ash.desc,Gain 4 Block.,獲得 4 點格擋。
-card.unnerving_gaze.name,Unnerving Gaze,懾人凝視
-card.unnerving_gaze.desc,Apply Vulnerable to an enemy.,使敵人陷入易傷狀態。
-card.clarity_of_purpose.name,Clarity of Purpose,澄明之志
-card.clarity_of_purpose.desc,Draw 2 cards. Gain 5 Block.,抽 2 張牌。獲得 5 點格擋。
-card.bulwark_of_flesh.name,Bulwark of Flesh,血肉壁壘
-card.bulwark_of_flesh.desc,Gain 12 Block.,獲得 12 點格擋。
-card.mind_over_matter.name,Mind Over Matter,意志凌駕血肉
-card.mind_over_matter.desc,Heal 8 HP.,恢復 8 點生命。
-card.pact_of_whispers.name,Pact of Whispers,低語之約
-card.pact_of_whispers.desc,Draw 2 cards. Costs 1 Sanity.,抽 2 張牌。消耗 1 點理智。
-card.unyielding_resolve.name,Unyielding Resolve,不屈意志
-card.unyielding_resolve.desc,Gain 2 persistent Strength.,獲得 2 點持續力量。
-card.black_covenant.name,Black Covenant,黑暗契約
-card.black_covenant.desc,Gain 2 persistent Strength. Costs 2 Sanity.,獲得 2 點持續力量。消耗 2 點理智。
-card.whispering_madness.name,Whispering Madness,狂亂囈語
-card.whispering_madness.desc,Lose 4 Sanity.,損失 4 點理智。
-card.shattered_psyche.name,Shattered Psyche,破碎心靈
-card.shattered_psyche.desc,Deal 6 damage to yourself.,對自己造成 6 點傷害。
-card.eldritch_whispers.name,Eldritch Whispers,邪異低語
-card.eldritch_whispers.desc,Lose 2 Sanity. Apply Vulnerable to yourself.,損失 2 點理智。對自己施加易傷狀態。
-enemy.cultist.name,Cultist,狂信徒
-enemy.deep_one.name,Deep One,深潛者
-enemy.shoggoth_spawn.name,Shoggoth Spawn,修格斯之裔
-enemy.ghast.name,Ghast,魘魔
-enemy.cave_dweller.name,Cave Dweller,穴居者
-enemy.brine_witch.name,Brine Witch,鹹潮女巫
-enemy.barnacled_horror.name,Barnacled Horror,藤壺駭物
-enemy.whisper_swarm.name,Whisper Swarm,低語蟲群
-enemy.abyssal_high_priest.name,Abyssal High Priest,深淵祭司
-relic.blood_amulet.name,Blood Amulet,血之護符
-relic.blood_amulet.desc,Increases max HP by 10.,最大生命提升 10 點。
-relic.ritual_dagger.name,Ritual Dagger,儀式匕首
-relic.ritual_dagger.desc,Start each battle with 1 Strength.,每場戰鬥開場獲得 1 點力量。
-relic.censer_of_calm.name,Censer of Calm,寧神香爐
-relic.censer_of_calm.desc,Restore 3 Sanity after each victory.,每場勝利後恢復 3 點理智。
-relic.obsidian_heart.name,Obsidian Heart,黑曜之心
-relic.obsidian_heart.desc,Gain 1 extra Energy on the first turn of each battle.,每場戰鬥第一回合獲得 1 點額外能量。
+ui.event.hp,HP %d/%d,生命 %d/%d
+ui.event.san,SAN %d/%d,理智 %d/%d
+ui.event.items,Items: %d,道具：%d
+ui.event.locked_san,Requires more Sanity,需要更高的理智
+ui.event.locked_item,Requires an item you don't have,需要你沒有的道具
+ui.event.locked_flag,Conditions not met,條件尚未滿足
+ui.ending.back,Back to Menu,返回主選單
+ev_start.text,You wake up in a fog-choked alley with no memory of how you got here. Something is wrong with the streetlights.,你在濃霧籠罩的巷子裡醒來，不記得自己是怎麼來的。路燈的光似乎不太對勁。
+ev_start.choice_flee,Run toward the nearest light,朝最近的燈光跑去
+ev_start.choice_search,Search the ground around you,搜索周圍的地面
+ev_alley.text,The alley twists deeper into the fog. A locked door waits ahead; something skitters just out of sight.,巷子在濃霧中蜿蜒深入。前方有一扇上鎖的門；有什麼東西在視線邊緣竄動。
+ev_alley.choice_search_again,Search the alley more carefully,更仔細地搜索巷子
+ev_alley.choice_door,Unlock the door with the brass key,用黃銅鑰匙打開這扇門
+ev_alley.choice_wait,"Wait quietly, trusting what you found",靜靜等待，相信你找到的東西
+ev_alley.choice_avoid,Push forward without looking back,頭也不回地向前推進
+ev_ritual.text,Candlelight gutters over a circle of half-erased symbols. Someone — or something — was here recently.,燭光在一圈半褪色的符號上搖曳。有人——或有什麼東西——最近來過這裡。
+ev_ritual.choice_insight,Read the symbols as if you always knew them,像是你早已通曉般讀出那些符號
+ev_ritual.choice_pray,Steady your mind and pray,穩住心神，開始祈禱
+ev_ritual.choice_flee,Scrape the symbols away with your bare hands,用雙手徒手刮除那些符號
+ev_finale.text,"The fog thins. Somewhere above, the sky is starting to look like a sky again.",濃霧漸漸散去。在頭頂上方，天空開始重新看起來像是一片天空。
+ev_finale.choice_rest,Catch your breath before going on,在繼續前進之前喘口氣
+ev_finale.choice_accept,Walk toward the grey light,朝灰色的光走去
+ev_madness_onset.text,The symbols keep reading themselves behind your eyes. You no longer remember which thoughts are yours.,那些符號不斷在你眼底自行讀出。你已經分不清哪些念頭還是你自己的。
+ev_madness_onset.choice_succumb,Stop fighting it,不再抵抗
+ending_calm.text,"You make it out. The city looks the same as it always did, and that is somehow the worst part.",你活著走了出去。城市看起來一如往常，而這竟是最可怕的部分。
+ending_death.text,"Your body is found three streets over, though no one can explain the frost on the pavement.",人們在三條街外發現了你的遺體，卻沒人能解釋人行道上那層霜。
+ending_madness.text,You are still walking. You will always be walking. The symbols make sure of that.,你仍在行走。你將永遠行走下去。那些符號會確保這一點。
