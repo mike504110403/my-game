@@ -64,6 +64,18 @@ func _initialize() -> void:
 	var scene_smoke_tests = load("res://tests/scene_smoke_tests.gd").new()
 	scene_smoke_tests.run(Callable(self, "_check"))
 
+	var meta_save_store_tests = load("res://tests/meta_save_store_tests.gd").new()
+	meta_save_store_tests.run(Callable(self, "_check"))
+
+	var meta_memory_tree_tests = load("res://tests/meta_memory_tree_tests.gd").new()
+	meta_memory_tree_tests.run(Callable(self, "_check"))
+
+	var meta_heirloom_vault_tests = load("res://tests/meta_heirloom_vault_tests.gd").new()
+	meta_heirloom_vault_tests.run(Callable(self, "_check"))
+
+	var meta_memory_points_tests = load("res://tests/meta_memory_points_tests.gd").new()
+	meta_memory_points_tests.run(Callable(self, "_check"))
+
 	if _failures.is_empty():
 		print("ALL TESTS PASSED")
 		quit(0)

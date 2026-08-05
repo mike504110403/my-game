@@ -1,0 +1,298 @@
+extends RefCounted
+## Unit tests for src/meta/save_store.gd, run from tests/run_tests.gd.
+##
+## Style matches run_tests.gd: each test calls the shared `check` Callable
+## (bound to the runner's _check) with (condition, message).
+##
+## CRITICAL discipline: SaveStore's real save file lives under the
+## player's actual user:// data dir. Every SaveStore instance created in
+## this file is constructed with an explicit unique `user://test_*.json`
+## path (never the default) and cleaned up after use — run() itself
+## brackets the whole suite with a guard asserting the real save path's
+## existence never changed (see _test_never_touches_real_save_path()).
+
+const SaveStore := preload("res://src/meta/save_store.gd")
+
+var _path_counter := 0
+
+
+func run(check: Callable) -> void:
+	var real_path := SaveStore.DEFAULT_PATH
+	var real_existed_before := FileAccess.file_exists(real_path)
+
+	_test_load_missing_file_returns_default(check)
+	_test_save_then_load_round_trips(check)
+	_test_load_corrupt_json_falls_back_and_quarantines(check)
+	_test_load_wrong_root_type_falls_back_and_quarantines(check)
+	_test_load_unrecognized_version_falls_back_and_quarantines(check)
+	_test_save_rejects_negative_memory_points(check)
+	_test_save_rejects_purchased_non_dict(check)
+	_test_save_rejects_purchased_non_bool_value(check)
+	_test_save_rejects_heirlooms_non_array(check)
+	_test_save_rejects_heirlooms_non_string_entries(check)
+	_test_save_rejects_equipped_non_array(check)
+	_test_save_rejects_runs_completed_negative(check)
+	_test_save_is_atomic_via_tmp_then_rename(check)
+	_test_save_replaces_poisoned_target_file(check)
+	_test_reset_removes_save_file(check)
+
+	check.call(FileAccess.file_exists(real_path) == real_existed_before, "meta_save_store_tests never altered the real save path's existence (%s)" % real_path)
+
+
+# ---------------------------------------------------------------------------
+# Helpers
+# ---------------------------------------------------------------------------
+
+func _make_path() -> String:
+	_path_counter += 1
+	return "user://test_savestore_%d_%d.json" % [Time.get_ticks_usec(), _path_counter]
+
+
+func _cleanup(path: String) -> void:
+	var dir := DirAccess.open("user://")
+	if dir == null:
+		return
+	for suffix in ["", ".tmp", ".corrupt"]:
+		if dir.file_exists(path + suffix):
+			dir.remove(path + suffix)
+
+
+func _write_raw(path: String, text: String) -> void:
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	f.store_string(text)
+	f.close()
+
+
+func _read_raw(path: String) -> String:
+	if not FileAccess.file_exists(path):
+		return ""
+	var f := FileAccess.open(path, FileAccess.READ)
+	var text := f.get_as_text()
+	f.close()
+	return text
+
+
+# ---------------------------------------------------------------------------
+# load()
+# ---------------------------------------------------------------------------
+
+func _test_load_missing_file_returns_default(check: Callable) -> void:
+	var path := _make_path()
+	_cleanup(path)
+	var store := SaveStore.new(path)
+
+	var data := store.load()
+	check.call(data == store.default_data(), "load() on a missing file returns default_data()")
+	check.call(not FileAccess.file_exists(path), "load() on a missing file does not create one")
+
+	_cleanup(path)
+
+
+func _test_save_then_load_round_trips(check: Callable) -> void:
+	var path := _make_path()
+	_cleanup(path)
+	var store := SaveStore.new(path)
+
+	var data := store.default_data()
+	data["memory_points"] = 42
+	data["purchased"] = {"body_1": true}
+	data["heirlooms"] = ["pallid_mask"]
+	data["equipped"] = ["pallid_mask"]
+	data["runs_completed"] = 3
+
+	var ok := store.save(data)
+	check.call(ok, "save() with a schema-legal payload returns true")
+
+	var reloaded := store.load()
+	check.call(int(reloaded.get("memory_points", -1)) == 42, "round-tripped memory_points survives save()+load()")
+	check.call(bool((reloaded.get("purchased", {}) as Dictionary).get("body_1", false)), "round-tripped purchased map survives save()+load()")
+	check.call((reloaded.get("heirlooms", []) as Array) == ["pallid_mask"], "round-tripped heirlooms array survives save()+load()")
+	check.call(int(reloaded.get("runs_completed", -1)) == 3, "round-tripped runs_completed survives save()+load()")
+
+	_cleanup(path)
+
+
+# ---------------------------------------------------------------------------
+# ★ corrupt-save fallback
+# ---------------------------------------------------------------------------
+
+func _test_load_corrupt_json_falls_back_and_quarantines(check: Callable) -> void:
+	var path := _make_path()
+	_cleanup(path)
+	var garbage := "{not valid json at all"
+	_write_raw(path, garbage)
+	var store := SaveStore.new(path)
+
+	var data := store.load()
+	check.call(data == store.default_data(), "load() on malformed JSON returns default_data() instead of crashing")
+	check.call(not FileAccess.file_exists(path), "load() on malformed JSON removes the bad file from its original path")
+	check.call(FileAccess.file_exists(path + ".corrupt"), "load() on malformed JSON renames the bad file to '<path>.corrupt'")
+	check.call(_read_raw(path + ".corrupt") == garbage, "the quarantined '.corrupt' file preserves the original bad bytes")
+
+	_cleanup(path)
+
+
+func _test_load_wrong_root_type_falls_back_and_quarantines(check: Callable) -> void:
+	var path := _make_path()
+	_cleanup(path)
+	_write_raw(path, "[1, 2, 3]")
+	var store := SaveStore.new(path)
+
+	var data := store.load()
+	check.call(data == store.default_data(), "load() on a JSON array root (wrong type) returns default_data()")
+	check.call(FileAccess.file_exists(path + ".corrupt"), "load() on a wrong-root-type file quarantines it to '.corrupt'")
+
+	_cleanup(path)
+
+
+func _test_load_unrecognized_version_falls_back_and_quarantines(check: Callable) -> void:
+	var path := _make_path()
+	_cleanup(path)
+	var bad := {"version": 999, "memory_points": 5, "purchased": {}, "heirlooms": [], "equipped": [], "runs_completed": 0}
+	_write_raw(path, JSON.stringify(bad))
+	var store := SaveStore.new(path)
+
+	var data := store.load()
+	check.call(data == store.default_data(), "load() on an unrecognized schema version returns default_data()")
+	check.call(FileAccess.file_exists(path + ".corrupt"), "load() on an unrecognized schema version quarantines the file to '.corrupt'")
+
+	_cleanup(path)
+
+
+# ---------------------------------------------------------------------------
+# validate() / save() rejection matrix
+# ---------------------------------------------------------------------------
+
+func _test_save_rejects_negative_memory_points(check: Callable) -> void:
+	var path := _make_path()
+	var store := SaveStore.new(path)
+	var data := store.default_data()
+	data["memory_points"] = -1
+	check.call(not store.save(data), "save() rejects memory_points == -1")
+	check.call(not FileAccess.file_exists(path), "save() rejecting invalid data writes nothing")
+	_cleanup(path)
+
+
+func _test_save_rejects_purchased_non_dict(check: Callable) -> void:
+	var path := _make_path()
+	var store := SaveStore.new(path)
+	var data := store.default_data()
+	data["purchased"] = []
+	check.call(not store.save(data), "save() rejects purchased as a non-dictionary (Array)")
+	_cleanup(path)
+
+
+func _test_save_rejects_purchased_non_bool_value(check: Callable) -> void:
+	var path := _make_path()
+	var store := SaveStore.new(path)
+	var data := store.default_data()
+	data["purchased"] = {"body_1": "yes"}
+	check.call(not store.save(data), "save() rejects a purchased[id] value that isn't a bool")
+	_cleanup(path)
+
+
+func _test_save_rejects_heirlooms_non_array(check: Callable) -> void:
+	var path := _make_path()
+	var store := SaveStore.new(path)
+	var data := store.default_data()
+	data["heirlooms"] = "pallid_mask"
+	check.call(not store.save(data), "save() rejects heirlooms as a non-array (String)")
+	_cleanup(path)
+
+
+func _test_save_rejects_heirlooms_non_string_entries(check: Callable) -> void:
+	var path := _make_path()
+	var store := SaveStore.new(path)
+	var data := store.default_data()
+	data["heirlooms"] = [1, 2]
+	check.call(not store.save(data), "save() rejects heirlooms entries that aren't strings")
+	_cleanup(path)
+
+
+func _test_save_rejects_equipped_non_array(check: Callable) -> void:
+	var path := _make_path()
+	var store := SaveStore.new(path)
+	var data := store.default_data()
+	data["equipped"] = {}
+	check.call(not store.save(data), "save() rejects equipped as a non-array (Dictionary)")
+	_cleanup(path)
+
+
+func _test_save_rejects_runs_completed_negative(check: Callable) -> void:
+	var path := _make_path()
+	var store := SaveStore.new(path)
+	var data := store.default_data()
+	data["runs_completed"] = -3
+	check.call(not store.save(data), "save() rejects runs_completed == -3")
+	_cleanup(path)
+
+
+# ---------------------------------------------------------------------------
+# ★ atomic write (tmp + rename)
+# ---------------------------------------------------------------------------
+
+## Seeds the '<path>.tmp' sibling with a garbage sentinel BEFORE calling
+## save(). A correct tmp-then-rename implementation always overwrites that
+## sibling with fresh data and then renames it onto `path` — so the tmp
+## sibling never survives a successful save(). A mutant that writes
+## directly to `path` (skipping the tmp step entirely, review target
+## "save() 改直寫目標檔") would never touch the pre-seeded tmp file, so it
+## would still be sitting there afterward with the garbage sentinel intact
+## — this assertion is what catches that mutation.
+func _test_save_is_atomic_via_tmp_then_rename(check: Callable) -> void:
+	var path := _make_path()
+	_cleanup(path)
+	var sentinel := "GARBAGE_SENTINEL_NOT_JSON"
+	_write_raw(path + ".tmp", sentinel)
+
+	var store := SaveStore.new(path)
+	var data := store.default_data()
+	data["memory_points"] = 7
+	var ok := store.save(data)
+
+	check.call(ok, "save() succeeds even when a stale '.tmp' sibling pre-exists")
+	check.call(not FileAccess.file_exists(path + ".tmp"), "save() leaves no '.tmp' sibling behind (the pre-seeded garbage sentinel is gone, proving the tmp path was actually written+renamed, not skipped)")
+	check.call(_read_raw(path).find(sentinel) == -1, "the final save file never contains the stale tmp sentinel")
+
+	var reloaded := store.load()
+	check.call(int(reloaded.get("memory_points", -1)) == 7, "the final save file holds the real payload after the tmp sibling was consumed")
+
+	_cleanup(path)
+
+
+## Pre-seeds the FINAL target path with a "poisoned" (different, stale)
+## payload before calling save() with fresh data — proves rename fully
+## replaces the target's content rather than merging/appending onto it.
+func _test_save_replaces_poisoned_target_file(check: Callable) -> void:
+	var path := _make_path()
+	_cleanup(path)
+	_write_raw(path, "POISONED_STALE_TARGET_CONTENT")
+
+	var store := SaveStore.new(path)
+	var data := store.default_data()
+	data["memory_points"] = 13
+	var ok := store.save(data)
+
+	check.call(ok, "save() succeeds when the target path pre-exists with stale/poisoned content")
+	check.call(_read_raw(path).find("POISONED") == -1, "save() fully replaces a poisoned pre-existing target file (rename semantics, not append/merge)")
+	var reloaded := store.load()
+	check.call(int(reloaded.get("memory_points", -1)) == 13, "load() after save() over a poisoned target resolves the fresh payload only")
+
+	_cleanup(path)
+
+
+# ---------------------------------------------------------------------------
+# reset()
+# ---------------------------------------------------------------------------
+
+func _test_reset_removes_save_file(check: Callable) -> void:
+	var path := _make_path()
+	_cleanup(path)
+	var store := SaveStore.new(path)
+	store.save(store.default_data())
+	check.call(FileAccess.file_exists(path), "save() created the file reset() is about to remove (sanity check)")
+
+	store.reset()
+	check.call(not FileAccess.file_exists(path), "reset() removes the save file")
+
+	_cleanup(path)
