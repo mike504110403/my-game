@@ -35,22 +35,20 @@ static func play(sound_name: String) -> void:
 		push_error("SFX clip failed to load: %s" % path)
 		return
 
+	# Headless runs (tests, CI) have no audio device and quit before any
+	# deferred call flushes — spawning players there only leaks at exit.
+	if DisplayServer.get_name() == "headless":
+		return
+
 	var player := AudioStreamPlayer.new()
 	player.stream = stream
 	player.volume_db = VOLUME_DB
-	tree.root.add_child(player)
-	if not player.is_inside_tree():
-		# A caller inside another node's _ready() can run while the tree is
-		# mid-traversal and still blocked against structural changes (e.g.
-		# battle.gd's opening-hand card_draw, reached via
-		# scene_smoke_tests.gd's forced synchronous propagate_call) —
-		# add_child() above only *queues* player's entry instead of
-		# completing it, so calling play() now would error ("Playback can
-		# only happen when a node is inside the scene tree"), and deferring
-		# play() to run later would leak past a headless test run that
-		# quits before its next idle frame. Drop this one cue silently:
-		# skipping a sound beats crashing or leaking a resource at exit.
-		player.queue_free()
-		return
 	player.finished.connect(player.queue_free, CONNECT_ONE_SHOT)
-	player.play()
+	# Callers routinely play from _ready() (opening card_draw, relic_gain),
+	# which runs while the root is still mid-add_child of the new scene and
+	# blocked against structural changes — an immediate add_child() there
+	# hard-fails with an engine error and the cue is lost (probed on
+	# 4.7.1). Defer both calls: same-frame ordering keeps play() after the
+	# node has entered the tree, and the one-frame delay is inaudible.
+	tree.root.add_child.call_deferred(player)
+	player.play.call_deferred()
