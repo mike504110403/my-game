@@ -69,6 +69,17 @@ func run(check: Callable) -> void:
 
 	_test_current_event_deep_copy_independence(check)
 	_test_current_event_empty_once_ended(check)
+	_test_items_returns_copy_not_internal_state(check)
+	_test_flags_returns_copy_not_internal_state(check)
+
+	_test_priority_hp_before_san_when_both_hit_zero(check)
+	_test_priority_forced_death_overrides_declared_ending(check)
+	_test_priority_forced_madness_overrides_declared_ending(check)
+
+	_test_add_item_deduplicates_existing_item(check)
+	_test_setup_run_failure_does_not_pollute_existing_state(check)
+	_test_choose_rejects_hidden_choice_state_unchanged(check)
+	_test_gate_priority_order_san_then_item_then_flag_then_not_flag(check)
 
 	_test_integration_walkthrough_normal_ending(check)
 	_test_integration_walkthrough_death_ending(check)
@@ -451,6 +462,193 @@ func _test_current_event_empty_once_ended(check: Callable) -> void:
 	var state := _new_state({"entry_event": "ev_finale"})
 	state.choose(_choice_index(state.current_event(), "accept"))
 	check.call(state.current_event().is_empty(), "current_event() returns {} once the run has ended")
+
+
+## MAJOR mutation target (review MAJOR 2): items() must return a copy, not
+## the internal _items array — reverting items() to `return _items` turns
+## this red.
+func _test_items_returns_copy_not_internal_state(check: Callable) -> void:
+	var state := _new_state({"entry_event": "ev_alley", "start_items": ["brass_key"]})
+	var items := state.items()
+	items.append("polluted")
+	items.clear()
+	check.call(state.items() == ["brass_key"], "items(): mutating the returned array does not affect the next items() call")
+
+
+## Companion to the above for flags(). flags() already builds a fresh array
+## every call (see its implementation), so this is a regression guard
+## against that changing to `return _flags.keys()` directly in the future.
+func _test_flags_returns_copy_not_internal_state(check: Callable) -> void:
+	var state := _new_state({"entry_event": "ev_alley"})
+	state.choose(_choice_index(state.current_event(), "search_again"))
+	check.call(state.flags().has("searched"), "flags(): setup — 'searched' flag is set before the mutation attempt")
+
+	var flags := state.flags()
+	flags.append("polluted")
+	flags.clear()
+	check.call(state.flags().has("searched") and not state.flags().has("polluted"), "flags(): mutating the returned array does not affect the next flags() call")
+
+
+# ---------------------------------------------------------------------------
+# S3: forced-transition / declared-transition interleave priority (fix
+# brief item 3). All three use ev_alley's 'grapple' choice (effects: hp -30,
+# san -30, ending: "ending_calm") as the shared regression peg — its
+# declared "ending" only fires when NEITHER resource hits zero, so tuning
+# start_hp/start_san/max_hp/max_san around the -30 deltas isolates each of
+# the three priority rules below in turn.
+# ---------------------------------------------------------------------------
+
+## hp==0 must win over san==0 when a single choice's effects zero both at
+## once — mirrors _resolve_transition()'s documented tie-break (hp checked
+## first).
+func _test_priority_hp_before_san_when_both_hit_zero(check: Callable) -> void:
+	var state := _new_state({"entry_event": "ev_alley", "start_hp": 25, "start_san": 25})
+	var result: Dictionary = state.choose(_choice_index(state.current_event(), "grapple"))
+	check.call(state.hp() == 0 and state.san() == 0, "priority setup: 'grapple' clamps both hp and san to 0 from start 25")
+	check.call(state.outcome() == "death", "priority: hp==0 wins over san==0 when both hit zero on the same choice")
+	check.call(String(result.get("applied", {}).get("transition", "")) == "forced_death", "priority: applied.transition reports 'forced_death', not 'forced_madness'")
+
+
+## A forced transition must override a declared "ending", not just a
+## declared "goto" (the Forced transitions section above only proves the
+## goto case) — forced death specifically must beat 'grapple's declared
+## ending_calm.
+func _test_priority_forced_death_overrides_declared_ending(check: Callable) -> void:
+	var state := _new_state({"entry_event": "ev_alley", "start_hp": 25, "start_san": 80, "max_san": 100})
+	var result: Dictionary = state.choose(_choice_index(state.current_event(), "grapple"))
+	check.call(state.hp() == 0, "priority setup: hp clamps to 0 from start 25")
+	check.call(state.san() == 50, "priority setup: san (80 - 30) stays above 0, so only hp forces a transition")
+	check.call(state.outcome() == "death", "priority: forced death overrides 'grapple's declared ending 'ending_calm'")
+	check.call(String(result.get("applied", {}).get("transition", "")) == "forced_death", "priority: applied.transition reports 'forced_death'")
+
+
+## Same rule, the madness side: forced madness must beat a declared ending
+## too, not just a declared goto.
+func _test_priority_forced_madness_overrides_declared_ending(check: Callable) -> void:
+	var state := _new_state({"entry_event": "ev_alley", "start_hp": 100, "max_hp": 100, "start_san": 25})
+	var result: Dictionary = state.choose(_choice_index(state.current_event(), "grapple"))
+	check.call(state.hp() == 70, "priority setup: hp (100 - 30) stays above 0, so only san forces a transition")
+	check.call(state.san() == 0, "priority setup: san clamps to 0 from start 25")
+	check.call(state.outcome() == "", "priority: run is not ended — forced madness is an event, not 'grapple's declared ending")
+	check.call(String(state.current_event().get("id", "")) == "ev_madness_onset", "priority: forced madness overrides 'grapple's declared ending 'ending_calm'")
+	check.call(String(result.get("applied", {}).get("transition", "")) == "forced_madness", "priority: applied.transition reports 'forced_madness'")
+
+
+# ---------------------------------------------------------------------------
+# Hardening batch (fix brief item 12)
+# ---------------------------------------------------------------------------
+
+func _test_add_item_deduplicates_existing_item(check: Callable) -> void:
+	var state := _new_state({"entry_event": "ev_start", "start_items": ["brass_key"]})
+	var result: Dictionary = state.choose(_choice_index(state.current_event(), "search"))
+	check.call(result.get("ok", false), "add_item dedup: choosing 'search' succeeds")
+	check.call(state.items() == ["brass_key"], "add_item dedup: adding an already-held item does not duplicate it (items() still size 1)")
+
+
+## setup_run()'s error return must leave a previously-successful run
+## completely untouched — the same "state left unchanged on any illegal
+## call" contract choose() already gets tested for above.
+func _test_setup_run_failure_does_not_pollute_existing_state(check: Callable) -> void:
+	var state := _new_state({"entry_event": "ev_start"})
+	state.choose(_choice_index(state.current_event(), "search"))
+
+	var hp_before := state.hp()
+	var san_before := state.san()
+	var items_before := state.items()
+	var flags_before := state.flags()
+	var event_before := String(state.current_event().get("id", ""))
+	var outcome_before := state.outcome()
+	var count_before := state.encounter_count()
+
+	var errors: Array = state.setup_run(_new_rng(99), {"bogus_key": 1})
+	check.call(not errors.is_empty(), "setup_run() failure setup: an unknown config key is rejected")
+
+	check.call(state.hp() == hp_before, "setup_run() failure: hp() is unchanged")
+	check.call(state.san() == san_before, "setup_run() failure: san() is unchanged")
+	check.call(state.items() == items_before, "setup_run() failure: items() is unchanged")
+	check.call(state.flags() == flags_before, "setup_run() failure: flags() is unchanged")
+	check.call(String(state.current_event().get("id", "")) == event_before, "setup_run() failure: current_event() is unchanged")
+	check.call(state.outcome() == outcome_before, "setup_run() failure: outcome() is unchanged")
+	check.call(state.encounter_count() == count_before, "setup_run() failure: encounter_count() is unchanged")
+
+
+## MAJOR mutation target companion: a hidden choice (san_max gate) must be
+## rejected the same way choose() rejects any other disabled choice — see
+## EventState's gating design note (hidden implies enabled=false too).
+func _test_choose_rejects_hidden_choice_state_unchanged(check: Callable) -> void:
+	var state := _new_state({"entry_event": "ev_ritual", "start_san": 30})
+	var insight_index := _choice_index(state.current_event(), "insight")
+	var insight: Dictionary = state.current_event().get("choices", [])[insight_index]
+	check.call(not bool(insight.get("visible", true)), "hidden choice setup: 'insight' is hidden at san (30) > san_max (20)")
+
+	var san_before := state.san()
+	var count_before := state.encounter_count()
+	var result: Dictionary = state.choose(insight_index)
+	check.call(not result.get("ok", true), "hidden choice: choosing a hidden choice ('insight' at high san) returns ok:false")
+	check.call(String(result.get("reason", "")) == "choice_unavailable", "hidden choice: reason is 'choice_unavailable'")
+	check.call(state.san() == san_before, "hidden choice: san() is unchanged by the rejected call")
+	check.call(state.encounter_count() == count_before, "hidden choice: encounter_count() is unchanged by the rejected call")
+
+
+## Gating priority order (san_min > item > flag > not_flag, see EventState's
+## design note) is only observable when multiple requires conditions fail
+## at once — no placeholder event/choice needs that many gates together, so
+## this white-box-injects a throwaway fixture event via the live EventDB
+## singleton (same technique run_tests.gd's EventDB section uses) and pokes
+## EventState's private _flags directly to fail not_flag too (setup_run()'s
+## config has no way to pre-seed flags). reload() at the end restores the
+## real on-disk data for every test after this one.
+func _test_gate_priority_order_san_then_item_then_flag_then_not_flag(check: Callable) -> void:
+	# Untyped on purpose — see run_tests.gd's _event_db field comment for why
+	# a static type can't be inferred for the EventDB singleton fetched this
+	# way from a non-main entry script.
+	var db = Engine.get_main_loop().root.get_node_or_null("EventDB")
+	db._events["ev_fixture_gating_priority"] = {
+		"id": "ev_fixture_gating_priority",
+		"text_key": "ev_start.text",
+		"choices": [{
+			"id": "c",
+			"text_key": "ev_start.text",
+			"requires": {"san_min": 40, "item": "missing_item", "flag": "missing_flag", "not_flag": "blocked_flag"},
+			"effects": {"goto": "ev_start"},
+		}],
+	}
+	db._event_order.append("ev_fixture_gating_priority")
+
+	# All four conditions fail -> san_min (checked first) wins.
+	var rng_a := RandomNumberGenerator.new()
+	rng_a.seed = 1
+	var state_a := EventState.new()
+	var errors_a: Array = state_a.setup_run(rng_a, {"entry_event": "ev_fixture_gating_priority", "start_san": 10})
+	state_a._flags["blocked_flag"] = true
+	var choice_a: Array = state_a.current_event().get("choices", [])
+	check.call(errors_a.is_empty() and choice_a.size() == 1, "gating priority setup (a): fixture state set up correctly")
+	if choice_a.size() == 1:
+		check.call(String(choice_a[0].get("locked_reason", "")) == EventState.LOCKED_SAN, "gating priority: san_min wins when san_min/item/flag/not_flag all fail")
+
+	# san_min now satisfied (within default max_san 50) -> item (checked next) wins.
+	var rng_b := RandomNumberGenerator.new()
+	rng_b.seed = 1
+	var state_b := EventState.new()
+	var errors_b: Array = state_b.setup_run(rng_b, {"entry_event": "ev_fixture_gating_priority", "start_san": 40})
+	state_b._flags["blocked_flag"] = true
+	var choice_b: Array = state_b.current_event().get("choices", [])
+	check.call(errors_b.is_empty() and choice_b.size() == 1, "gating priority setup (b): fixture state set up correctly")
+	if choice_b.size() == 1:
+		check.call(String(choice_b[0].get("locked_reason", "")) == EventState.LOCKED_ITEM, "gating priority: item wins over flag/not_flag once san_min is satisfied")
+
+	# san_min and item now satisfied -> flag (checked next, before not_flag) wins.
+	var rng_c := RandomNumberGenerator.new()
+	rng_c.seed = 1
+	var state_c := EventState.new()
+	var errors_c: Array = state_c.setup_run(rng_c, {"entry_event": "ev_fixture_gating_priority", "start_san": 40, "start_items": ["missing_item"]})
+	state_c._flags["blocked_flag"] = true
+	var choice_c: Array = state_c.current_event().get("choices", [])
+	check.call(errors_c.is_empty() and choice_c.size() == 1, "gating priority setup (c): fixture state set up correctly")
+	if choice_c.size() == 1:
+		check.call(String(choice_c[0].get("locked_reason", "")) == EventState.LOCKED_FLAG, "gating priority: flag wins over not_flag once san_min and item are satisfied")
+
+	db.reload()
 
 
 # ---------------------------------------------------------------------------

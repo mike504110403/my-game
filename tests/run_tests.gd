@@ -47,9 +47,28 @@ func _initialize() -> void:
 	_test_validate_rejects_goto_target_missing()
 	_test_validate_rejects_requires_unknown_key()
 	_test_validate_rejects_goto_and_ending_both_present()
+	_test_validate_rejects_missing_required_madness_event()
+	_test_validate_rejects_missing_required_death_ending()
+	_test_validate_rejects_empty_choices_array()
+	_test_validate_rejects_duplicate_event_id()
+	_test_validate_rejects_duplicate_choice_id()
+	_test_validate_rejects_event_missing_text_key()
+	_test_validate_rejects_choice_missing_text_key()
+	_test_validate_rejects_ending_missing_text_key()
+	_test_validate_rejects_effects_unknown_key()
+	_test_validate_rejects_ending_target_missing()
+	_test_validate_rejects_effects_missing_goto_and_ending()
+	_test_validate_rejects_ending_tone_missing()
+	_test_validate_rejects_ending_tone_unknown_value()
+	_test_format_specifier_counts_counts_both_kinds()
+	_test_validate_format_specifiers_flags_mismatch()
+	_test_validate_format_specifiers_allows_matching_counts()
 
 	var event_state_tests = load("res://tests/event_state_tests.gd").new()
 	event_state_tests.run(Callable(self, "_check"))
+
+	var reachability_tests = load("res://tests/reachability_tests.gd").new()
+	reachability_tests.run(Callable(self, "_check"))
 
 	var scene_smoke_tests = load("res://tests/scene_smoke_tests.gd").new()
 	scene_smoke_tests.run(Callable(self, "_check"))
@@ -269,3 +288,260 @@ func _test_validate_rejects_goto_and_ending_both_present() -> void:
 	_check(found, "validate() flags a choice whose effects declare both 'goto' and 'ending'")
 
 	_event_db.reload()
+
+
+# ---------------------------------------------------------------------------
+# validate() coverage added in the P1 fix round (review MAJOR 2): one
+# red-capable test per validate() check category. All but the duplicate-id
+# ones use the same fixture-injection technique as the three tests above
+# (mutate the live singleton's loaded dictionaries directly, call the real
+# validate(), then reload() to restore the on-disk data for every test
+# after). Duplicate-id detection is exercised by calling the real
+# _reject_duplicate_id() helper directly — see that test's comment for why.
+# ---------------------------------------------------------------------------
+
+func _test_validate_rejects_missing_required_madness_event() -> void:
+	_event_db._events.erase("ev_madness_onset")
+	_event_db._event_order.erase("ev_madness_onset")
+
+	var errors: Array = _event_db.validate()
+	var found := false
+	for e in errors:
+		if String(e).find("ev_madness_onset") != -1 and String(e).find("missing") != -1:
+			found = true
+	_check(found, "validate() flags a missing required event ('ev_madness_onset')")
+
+	_event_db.reload()
+
+
+func _test_validate_rejects_missing_required_death_ending() -> void:
+	_event_db._endings.erase("death")
+	_event_db._ending_order.erase("death")
+
+	var errors: Array = _event_db.validate()
+	var found := false
+	for e in errors:
+		if String(e).find("'death'") != -1 and String(e).find("missing") != -1:
+			found = true
+	_check(found, "validate() flags a missing required ending ('death')")
+
+	_event_db.reload()
+
+
+func _test_validate_rejects_empty_choices_array() -> void:
+	_event_db._events["ev_fixture_empty_choices"] = {
+		"id": "ev_fixture_empty_choices",
+		"text_key": "ev_start.text",
+		"choices": [],
+	}
+	_event_db._event_order.append("ev_fixture_empty_choices")
+
+	var errors: Array = _event_db.validate()
+	var found := false
+	for e in errors:
+		if String(e).find("choices must be a non-empty array") != -1:
+			found = true
+	_check(found, "validate() flags an event whose choices array is empty")
+
+	_event_db.reload()
+
+
+## Duplicate event ids never survive into the loaded _events Dictionary (it's
+## keyed by id) — the real detection happens during _load(), logged via the
+## same _reject_duplicate_id() helper this test calls directly against the
+## live singleton's real _events container, so it's exercising the actual
+## production function on real data rather than reimplementing the check.
+func _test_validate_rejects_duplicate_event_id() -> void:
+	var was_duplicate: bool = _event_db._reject_duplicate_id(_event_db._events, "ev_start", "events[test]")
+	_check(was_duplicate, "_reject_duplicate_id() reports true for an id that's already loaded ('ev_start')")
+
+	var found := false
+	for e in _event_db._load_errors:
+		if String(e).find("duplicate id 'ev_start'") != -1:
+			found = true
+	_check(found, "_reject_duplicate_id() records a 'duplicate id' load error, which validate() surfaces via _load_errors")
+
+	_event_db.reload()
+
+
+func _test_validate_rejects_duplicate_choice_id() -> void:
+	_event_db._events["ev_fixture_dup_choice"] = {
+		"id": "ev_fixture_dup_choice",
+		"text_key": "ev_start.text",
+		"choices": [
+			{"id": "c", "text_key": "ev_start.text", "effects": {"goto": "ev_start"}},
+			{"id": "c", "text_key": "ev_start.text", "effects": {"goto": "ev_start"}},
+		],
+	}
+	_event_db._event_order.append("ev_fixture_dup_choice")
+
+	var errors: Array = _event_db.validate()
+	var found := false
+	for e in errors:
+		if String(e).find("duplicate choice id 'c'") != -1:
+			found = true
+	_check(found, "validate() flags a duplicate choice id within the same event")
+
+	_event_db.reload()
+
+
+func _test_validate_rejects_event_missing_text_key() -> void:
+	_event_db._events["ev_fixture_no_text_key"] = {
+		"id": "ev_fixture_no_text_key",
+		"choices": [{"id": "c", "text_key": "ev_start.text", "effects": {"goto": "ev_start"}}],
+	}
+	_event_db._event_order.append("ev_fixture_no_text_key")
+
+	var errors: Array = _event_db.validate()
+	var found := false
+	for e in errors:
+		if String(e).find("ev_fixture_no_text_key") != -1 and String(e).find("missing text_key") != -1:
+			found = true
+	_check(found, "validate() flags an event missing text_key")
+
+	_event_db.reload()
+
+
+func _test_validate_rejects_choice_missing_text_key() -> void:
+	_event_db._events["ev_fixture_choice_no_text_key"] = {
+		"id": "ev_fixture_choice_no_text_key",
+		"text_key": "ev_start.text",
+		"choices": [{"id": "c", "effects": {"goto": "ev_start"}}],
+	}
+	_event_db._event_order.append("ev_fixture_choice_no_text_key")
+
+	var errors: Array = _event_db.validate()
+	var found := false
+	for e in errors:
+		if String(e).find("choices[0]: missing text_key") != -1:
+			found = true
+	_check(found, "validate() flags a choice missing text_key")
+
+	_event_db.reload()
+
+
+func _test_validate_rejects_ending_missing_text_key() -> void:
+	_event_db._endings["ending_fixture_no_text_key"] = {
+		"id": "ending_fixture_no_text_key",
+		"tone": "good",
+	}
+	_event_db._ending_order.append("ending_fixture_no_text_key")
+
+	var errors: Array = _event_db.validate()
+	var found := false
+	for e in errors:
+		if String(e).find("ending_fixture_no_text_key") != -1 and String(e).find("missing text_key") != -1:
+			found = true
+	_check(found, "validate() flags an ending missing text_key")
+
+	_event_db.reload()
+
+
+func _test_validate_rejects_effects_unknown_key() -> void:
+	_event_db._events["ev_fixture_bad_effects_key"] = {
+		"id": "ev_fixture_bad_effects_key",
+		"text_key": "ev_start.text",
+		"choices": [{"id": "c", "text_key": "ev_start.text", "effects": {"goto": "ev_start", "bogus_effect": 1}}],
+	}
+	_event_db._event_order.append("ev_fixture_bad_effects_key")
+
+	var errors: Array = _event_db.validate()
+	var found := false
+	for e in errors:
+		if String(e).find("unknown key 'bogus_effect'") != -1:
+			found = true
+	_check(found, "validate() flags an effects key outside the whitelist")
+
+	_event_db.reload()
+
+
+func _test_validate_rejects_ending_target_missing() -> void:
+	_event_db._events["ev_fixture_bad_ending_target"] = {
+		"id": "ev_fixture_bad_ending_target",
+		"text_key": "ev_start.text",
+		"choices": [{"id": "c", "text_key": "ev_start.text", "effects": {"ending": "does_not_exist_ending"}}],
+	}
+	_event_db._event_order.append("ev_fixture_bad_ending_target")
+
+	var errors: Array = _event_db.validate()
+	var found := false
+	for e in errors:
+		if String(e).find("ending target 'does_not_exist_ending' does not exist") != -1:
+			found = true
+	_check(found, "validate() flags a choice's ending target that does not exist")
+
+	_event_db.reload()
+
+
+func _test_validate_rejects_effects_missing_goto_and_ending() -> void:
+	_event_db._events["ev_fixture_no_transition"] = {
+		"id": "ev_fixture_no_transition",
+		"text_key": "ev_start.text",
+		"choices": [{"id": "c", "text_key": "ev_start.text", "effects": {"hp": -5}}],
+	}
+	_event_db._event_order.append("ev_fixture_no_transition")
+
+	var errors: Array = _event_db.validate()
+	var found := false
+	for e in errors:
+		if String(e).find("exactly one of 'goto'/'ending' is required") != -1:
+			found = true
+	_check(found, "validate() flags effects with neither 'goto' nor 'ending' present")
+
+	_event_db.reload()
+
+
+func _test_validate_rejects_ending_tone_missing() -> void:
+	_event_db._endings["ending_fixture_no_tone"] = {
+		"id": "ending_fixture_no_tone",
+		"text_key": "ending_calm.text",
+	}
+	_event_db._ending_order.append("ending_fixture_no_tone")
+
+	var errors: Array = _event_db.validate()
+	var found := false
+	for e in errors:
+		if String(e).find("ending_fixture_no_tone") != -1 and String(e).find("missing tone") != -1:
+			found = true
+	_check(found, "validate() flags an ending missing the tone field")
+
+	_event_db.reload()
+
+
+func _test_validate_rejects_ending_tone_unknown_value() -> void:
+	_event_db._endings["ending_fixture_bad_tone"] = {
+		"id": "ending_fixture_bad_tone",
+		"text_key": "ending_calm.text",
+		"tone": "neutral",
+	}
+	_event_db._ending_order.append("ending_fixture_bad_tone")
+
+	var errors: Array = _event_db.validate()
+	var found := false
+	for e in errors:
+		if String(e).find("ending_fixture_bad_tone") != -1 and String(e).find("tone must be one of") != -1:
+			found = true
+	_check(found, "validate() flags an ending tone value outside ('good'/'bad')")
+
+	_event_db.reload()
+
+
+func _test_format_specifier_counts_counts_both_kinds() -> void:
+	var counts: Dictionary = _event_db._format_specifier_counts("%d apples and %s things, %d more")
+	_check(counts.get("%d", 0) == 2 and counts.get("%s", 0) == 1, "_format_specifier_counts() counts %%d and %%s independently (got %s)" % str(counts))
+
+
+func _test_validate_format_specifiers_flags_mismatch() -> void:
+	var errors: Array = []
+	_event_db._validate_format_specifiers(errors, "fixture.mismatch", {"en": "%d apples", "zh_TW": "顆蘋果%d%d"})
+	var found := false
+	for e in errors:
+		if String(e).find("fixture.mismatch") != -1 and String(e).find("format specifier mismatch") != -1:
+			found = true
+	_check(found, "_validate_format_specifiers() flags an en/zh_TW %%d count mismatch (1 vs 2)")
+
+
+func _test_validate_format_specifiers_allows_matching_counts() -> void:
+	var errors: Array = []
+	_event_db._validate_format_specifiers(errors, "fixture.match", {"en": "%d apples, %s here", "zh_TW": "這裡有%s，%d顆蘋果"})
+	_check(errors.is_empty(), "_validate_format_specifiers() reports nothing when specifier counts match (order may differ)")
