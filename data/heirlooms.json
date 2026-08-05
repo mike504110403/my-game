@@ -1,0 +1,30 @@
+[
+  {
+    "id": "pallid_mask",
+    "name_key": "heirloom.pallid_mask.name",
+    "desc_key": "heirloom.pallid_mask.desc",
+    "source_ending": "ending_calm",
+    "effects": [
+      {"op": "max_san", "value": 5}
+    ]
+  },
+  {
+    "id": "grave_frost",
+    "name_key": "heirloom.grave_frost.name",
+    "desc_key": "heirloom.grave_frost.desc",
+    "source_ending": "ending_death",
+    "effects": [
+      {"op": "max_hp", "value": 5}
+    ]
+  },
+  {
+    "id": "spiral_sigil",
+    "name_key": "heirloom.spiral_sigil.name",
+    "desc_key": "heirloom.spiral_sigil.desc",
+    "source_ending": "ending_madness",
+    "effects": [
+      {"op": "start_san_bonus", "value": -5},
+      {"op": "start_item", "item": "whisper_shard"}
+    ]
+  }
+]

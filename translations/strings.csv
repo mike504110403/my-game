@@ -33,3 +33,33 @@ ev_madness_onset.choice_succumb,Stop fighting it,不再抵抗
 ending_calm.text,"You make it out. The city looks the same as it always did, and that is somehow the worst part.",你活著走了出去。城市看起來一如往常，而這竟是最可怕的部分。
 ending_death.text,"Your body is found three streets over, though no one can explain the frost on the pavement.",人們在三條街外發現了你的遺體，卻沒人能解釋人行道上那層霜。
 ending_madness.text,You are still walking. You will always be walking. The symbols make sure of that.,你仍在行走。你將永遠行走下去。那些符號會確保這一點。
+skill_tree.body_1.name,Iron Resolve I,鐵之意志·一
+skill_tree.body_1.desc,Steels the body against harm. +5 Max HP.,強化肉身抵禦傷害。上限生命 +5。
+skill_tree.body_2.name,Iron Resolve II,鐵之意志·二
+skill_tree.body_2.desc,Steels the body further. +5 Max HP.,進一步強化肉身。上限生命 +5。
+skill_tree.body_3.name,Iron Resolve III,鐵之意志·三
+skill_tree.body_3.desc,Hardens flesh and bone. +10 Max HP.,淬鍊血肉筋骨。上限生命 +10。
+skill_tree.body_4.name,Iron Resolve IV,鐵之意志·四
+skill_tree.body_4.desc,The body forgets how to break. +15 Max HP.,肉身早已忘卻何謂脆弱。上限生命 +15。
+skill_tree.mind_1.name,Steadfast Mind I,堅毅心神·一
+skill_tree.mind_1.desc,Calms the trembling thoughts. +5 Max SAN.,安撫顫抖的心神。上限理智 +5。
+skill_tree.mind_2.name,Steadfast Mind II,堅毅心神·二
+skill_tree.mind_2.desc,Calms them further. +5 Max SAN.,更進一步安撫心神。上限理智 +5。
+skill_tree.mind_3.name,Steadfast Mind III,堅毅心神·三
+skill_tree.mind_3.desc,Anchors the mind against horror. +10 Max SAN.,使心智抵禦恐懼侵蝕。上限理智 +10。
+skill_tree.mind_4.name,Steadfast Mind IV,堅毅心神·四
+skill_tree.mind_4.desc,The mind refuses to shatter. +15 Max SAN.,心智拒絕崩潰。上限理智 +15。
+skill_tree.reinc_1.name,Deep Pocket,深層行囊
+skill_tree.reinc_1.desc,An extra pocket survives the cycle. +1 starting item slot.,多一個道具槽跨越輪迴留存。開局道具槽 +1。
+skill_tree.reinc_2.name,Fragment of Foresight I,預視碎片·一
+skill_tree.reinc_2.desc,A flicker of what's to come. +1 foresight charge.,一絲未來的閃現。預視次數 +1。
+skill_tree.reinc_3.name,Fragment of Foresight II,預視碎片·二
+skill_tree.reinc_3.desc,A clearer flicker of what's to come. +1 foresight charge.,更清晰的未來閃現。預視次數 +1。
+skill_tree.reinc_4.name,Unblinking Eye,不眠之目
+skill_tree.reinc_4.desc,Madness's insight stays within reach no matter your sanity.,無論理智高低，瘋狂的洞見始終唾手可得。
+heirloom.pallid_mask.name,Pallid Mask,蒼白面具
+heirloom.pallid_mask.desc,Worn by those who kept their calm. +5 Max SAN.,內心平靜者所戴的面具。上限理智 +5。
+heirloom.grave_frost.name,Grave Frost,墓穴寒霜
+heirloom.grave_frost.desc,The chill that lingers after death. +5 Max HP.,死亡遺留的寒意。上限生命 +5。
+heirloom.spiral_sigil.name,Spiral Sigil,螺旋印記
+heirloom.spiral_sigil.desc,A madman's keepsake: -5 starting Sanity but a shard of insight from the start.,瘋狂者的紀念品：開局理智 -5，但從一開始就帶著一枚洞見碎片。
