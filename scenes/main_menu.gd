@@ -32,6 +32,7 @@ func _load_background() -> void:
 
 
 func _on_start_pressed() -> void:
+	SFX.play("click")
 	var run := RunState.new()
 	var rng := RandomNumberGenerator.new()
 	rng.randomize()
@@ -45,4 +46,5 @@ func _on_start_pressed() -> void:
 
 
 func _on_quit_pressed() -> void:
+	SFX.play("click")
 	get_tree().quit()

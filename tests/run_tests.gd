@@ -58,6 +58,9 @@ func _initialize() -> void:
 	var art_wiring_tests = load("res://tests/art_wiring_tests.gd").new()
 	art_wiring_tests.run(Callable(self, "_check"))
 
+	var sfx_wiring_tests = load("res://tests/sfx_wiring_tests.gd").new()
+	sfx_wiring_tests.run(Callable(self, "_check"))
+
 	var scene_smoke_tests = load("res://tests/scene_smoke_tests.gd").new()
 	scene_smoke_tests.run(Callable(self, "_check"))
 

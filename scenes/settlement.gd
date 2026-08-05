@@ -31,5 +31,6 @@ func _load_background() -> void:
 
 
 func _on_back_pressed() -> void:
+	SFX.play("click")
 	RunState.active = null
 	get_tree().change_scene_to_file("res://scenes/main_menu.tscn")
