@@ -30,9 +30,11 @@ extends Node
 ##   ending: {id, text_key, art?, tone(required, "good"/"bad" — see ALLOWED_TONES)}
 ##
 ## Translation completeness note: strings.csv is the source of truth for
-## translations, not the compiled .translation resources — see card_db.gd's
-## (now-deleted) header comment for the full rationale; the same dual-source
-## check (raw CSV vs. compiled TranslationServer) is reused verbatim here.
+## translations, not the compiled .translation resources — the dual-source
+## check (raw CSV vs. compiled TranslationServer) lives in
+## src/data/translation_check.gd (TranslationCheck), shared with the P2a
+## meta loaders (MemoryTree, HeirloomVault) as of the P2b integration-debt
+## pass — see that file's header for the full rationale.
 ##
 ## Content convention: an effects.hp (or .san) value far in excess of
 ## max_hp/max_san is a deliberate placeholder idiom, not a bug — clamping in
@@ -43,9 +45,6 @@ extends Node
 
 const EVENTS_PATH := "res://data/events.json"
 const ENDINGS_PATH := "res://data/endings.json"
-const STRINGS_CSV_PATH := "res://translations/strings.csv"
-
-const TRANSLATION_LOCALES: Array[String] = ["en", "zh_TW"]
 
 const REQUIRES_INT_KEYS: Array[String] = ["san_min", "san_max"]
 const REQUIRES_STR_KEYS: Array[String] = ["item", "flag", "not_flag"]
@@ -199,7 +198,7 @@ func _load() -> void:
 	_ending_order.clear()
 	_load_errors.clear()
 
-	var raw_events: Array = _load_json_array(EVENTS_PATH, "events")
+	var raw_events: Array = JsonArrayLoader.load_array(EVENTS_PATH, "events", _load_errors)
 	for i in range(raw_events.size()):
 		var where := "events[%d]" % i
 		var entry: Variant = raw_events[i]
@@ -217,7 +216,7 @@ func _load() -> void:
 		_events[id] = event
 		_event_order.append(id)
 
-	var raw_endings: Array = _load_json_array(ENDINGS_PATH, "endings")
+	var raw_endings: Array = JsonArrayLoader.load_array(ENDINGS_PATH, "endings", _load_errors)
 	for i in range(raw_endings.size()):
 		var where := "endings[%d]" % i
 		var entry: Variant = raw_endings[i]
@@ -244,46 +243,13 @@ func _reject_duplicate_id(container: Dictionary, id: String, where: String) -> b
 	return false
 
 
-func _load_json_array(path: String, label: String) -> Array:
-	if not FileAccess.file_exists(path):
-		_load_errors.append("%s: file not found at %s" % [label, path])
-		return []
-
-	var f := FileAccess.open(path, FileAccess.READ)
-	if f == null:
-		_load_errors.append("%s: failed to open %s (error %d)" % [label, path, FileAccess.get_open_error()])
-		return []
-
-	var text := f.get_as_text()
-	var json := JSON.new()
-	var parse_err: Error = json.parse(text)
-	if parse_err != OK:
-		_load_errors.append("%s: JSON syntax error in %s at line %d: %s" % [label, path, json.get_error_line(), json.get_error_message()])
-		return []
-
-	var data: Variant = json.data
-	if not (data is Array):
-		_load_errors.append("%s: root of %s must be a JSON array (got %s)" % [label, path, type_string(typeof(data))])
-		return []
-
-	return data
-
-
 ## Leaves genuinely fractional values untouched (so validate() can still flag
 ## them) but promotes clean integer-valued floats (as produced by JSON.parse,
 ## which has no distinct int type) into real GDScript ints.
 static func _normalize_int(v: Variant) -> Variant:
-	if _is_int_value(v):
+	if JsonArrayLoader.is_int_value(v):
 		return int(v)
 	return v
-
-
-static func _is_int_value(v: Variant) -> bool:
-	if v is int:
-		return true
-	if v is float:
-		return floor(v) == v
-	return false
 
 
 func _normalize_event_numbers(event: Dictionary) -> void:
@@ -365,7 +331,7 @@ func _validate_requires(errors: Array, where: String, requires: Variant) -> void
 		if not REQUIRES_KEYS.has(key_str):
 			errors.append("%s requires: unknown key '%s'" % [where, key_str])
 			continue
-		if REQUIRES_INT_KEYS.has(key_str) and not _is_int_value(requires_dict[key]):
+		if REQUIRES_INT_KEYS.has(key_str) and not JsonArrayLoader.is_int_value(requires_dict[key]):
 			errors.append("%s requires: '%s' must be an integer value (got %s)" % [where, key_str, str(requires_dict[key])])
 		if REQUIRES_STR_KEYS.has(key_str) and String(requires_dict[key]) == "":
 			errors.append("%s requires: '%s' must be a non-empty string" % [where, key_str])
@@ -384,7 +350,7 @@ func _validate_effects(errors: Array, where: String, effects: Variant) -> void:
 		if not EFFECTS_KEYS.has(key_str):
 			errors.append("%s effects: unknown key '%s'" % [where, key_str])
 			continue
-		if EFFECTS_INT_KEYS.has(key_str) and not _is_int_value(effects_dict[key]):
+		if EFFECTS_INT_KEYS.has(key_str) and not JsonArrayLoader.is_int_value(effects_dict[key]):
 			errors.append("%s effects: '%s' must be an integer value (got %s)" % [where, key_str, str(effects_dict[key])])
 		if EFFECTS_STR_KEYS.has(key_str) and String(effects_dict[key]) == "":
 			errors.append("%s effects: '%s' must be a non-empty string" % [where, key_str])
@@ -452,82 +418,15 @@ func _validate_required_ids(errors: Array) -> void:
 
 
 # ---------------------------------------------------------------------------
-# Internal: translation completeness (verbatim strategy from card_db.gd)
+# Internal: translation completeness
 # ---------------------------------------------------------------------------
 
+## Delegates to the shared TranslationCheck (src/data/translation_check.gd,
+## P2b debt #4) — dual-source CSV-vs-compiled-.translation check plus %s/%d
+## format-specifier agreement, now shared with the meta loaders instead of
+## being reimplemented here.
 func _validate_translations(errors: Array) -> void:
-	var csv_table: Dictionary = _load_csv_table(errors)
-	var keys: Dictionary = _collect_translation_keys()
-
-	for key in keys.keys():
-		if key == "":
-			continue
-		var locale_values: Dictionary = {}
-		for locale in TRANSLATION_LOCALES:
-			var csv_value := ""
-			var found := false
-			if csv_table.has(key) and (csv_table[key] as Dictionary).has(locale):
-				csv_value = String((csv_table[key] as Dictionary)[locale])
-				found = csv_value != "" and csv_value != key
-
-			if not found:
-				errors.append("translation: key '%s' missing or empty in strings.csv for locale '%s'" % [key, locale])
-				continue
-
-			locale_values[locale] = csv_value
-
-			var compiled_value := _resolve_compiled_translation(key, locale)
-			if compiled_value != csv_value:
-				errors.append("translation: key '%s' locale '%s' — compiled .translation ('%s') is stale vs strings.csv ('%s'); rerun --import" % [key, locale, compiled_value, csv_value])
-
-		_validate_format_specifiers(errors, key, locale_values)
-
-
-## Compares %d/%s occurrence counts across every locale that has a value for
-## `key` (locales missing a value were already flagged above and are simply
-## skipped here). Order-insensitive on purpose — a translator may reorder
-## placeholders to fit the target language's grammar; only the count per
-## specifier needs to match, or a %d that becomes a %s (or vice versa) in
-## one locale would silently corrupt String.format()/`%` substitution at
-## runtime instead of being caught at validate() time.
-func _validate_format_specifiers(errors: Array, key: String, locale_values: Dictionary) -> void:
-	if locale_values.size() < 2:
-		return
-	var reference_locale: String = TRANSLATION_LOCALES[0]
-	if not locale_values.has(reference_locale):
-		return
-	var reference_counts: Dictionary = _format_specifier_counts(String(locale_values[reference_locale]))
-	for locale in locale_values.keys():
-		if locale == reference_locale:
-			continue
-		var counts: Dictionary = _format_specifier_counts(String(locale_values[locale]))
-		if counts != reference_counts:
-			errors.append("translation: key '%s' format specifier mismatch between '%s' (%s) and '%s' (%s)" % [key, reference_locale, str(reference_counts), locale, str(counts)])
-
-
-## Counts %s/%d occurrences in `text`. Static + pure so it can be unit-tested
-## directly without going through the CSV/TranslationServer pipeline.
-##
-## "%%" (literal percent, per GDScript's/Python-style "%" string formatting)
-## is consumed as a pair and never counted as — or allowed to feed into —
-## a specifier: without this, "%%d" (a literal "%" followed by a literal
-## "d", zero specifiers) would be misread as one %d specifier by naively
-## pairing the second "%" with the trailing "d".
-static func _format_specifier_counts(text: String) -> Dictionary:
-	var counts := {"%s": 0, "%d": 0}
-	var i := 0
-	while i < text.length():
-		if text[i] == "%" and i + 1 < text.length():
-			var pair := text.substr(i, 2)
-			if pair == "%%":
-				i += 2
-				continue
-			if counts.has(pair):
-				counts[pair] += 1
-			i += 2
-			continue
-		i += 1
-	return counts
+	TranslationCheck.validate_keys(_collect_translation_keys().keys(), errors)
 
 
 func _collect_translation_keys() -> Dictionary:
@@ -550,47 +449,3 @@ func _collect_translation_keys() -> Dictionary:
 	return keys
 
 
-func _load_csv_table(errors: Array) -> Dictionary:
-	var table: Dictionary = {}
-
-	if not FileAccess.file_exists(STRINGS_CSV_PATH):
-		errors.append("translations: %s not found" % STRINGS_CSV_PATH)
-		return table
-
-	var f := FileAccess.open(STRINGS_CSV_PATH, FileAccess.READ)
-	if f == null:
-		errors.append("translations: failed to open %s (error %d)" % [STRINGS_CSV_PATH, FileAccess.get_open_error()])
-		return table
-
-	var header: PackedStringArray = f.get_csv_line()
-	var locale_columns: Dictionary = {}
-	for i in range(header.size()):
-		locale_columns[String(header[i])] = i
-
-	for locale in TRANSLATION_LOCALES:
-		if not locale_columns.has(locale):
-			errors.append("translations: strings.csv missing '%s' column" % locale)
-
-	while not f.eof_reached():
-		var row: PackedStringArray = f.get_csv_line()
-		if row.size() == 0:
-			continue
-		var key: String = String(row[0])
-		if key == "":
-			continue
-		var row_data: Dictionary = {}
-		for locale in TRANSLATION_LOCALES:
-			if locale_columns.has(locale):
-				var col: int = locale_columns[locale]
-				if col < row.size():
-					row_data[locale] = String(row[col])
-		table[key] = row_data
-
-	return table
-
-
-func _resolve_compiled_translation(key: String, locale: String) -> String:
-	var translation := TranslationServer.get_translation_object(locale)
-	if translation == null:
-		return ""
-	return String(translation.get_message(StringName(key)))

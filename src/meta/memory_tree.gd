@@ -137,7 +137,7 @@ func validate() -> Array:
 			errors.append("%s: missing desc_key" % where)
 
 		var cost_v: Variant = node.get("cost", null)
-		if not _is_int_value(cost_v) or int(cost_v) <= 0:
+		if not JsonArrayLoader.is_int_value(cost_v) or int(cost_v) <= 0:
 			errors.append("%s: cost must be an integer > 0 (got %s)" % [where, str(cost_v)])
 
 		var requires: Variant = node.get("requires", null)
@@ -151,7 +151,7 @@ func validate() -> Array:
 		_validate_effect(errors, where, node.get("effect", null))
 
 	_validate_no_cycles(errors)
-	MetaTranslationCheck.validate_keys(_collect_translation_keys(), errors)
+	TranslationCheck.validate_keys(_collect_translation_keys(), errors)
 	return errors
 
 
@@ -185,7 +185,7 @@ func _load() -> void:
 	_node_order.clear()
 	_load_errors.clear()
 
-	var raw: Array = _load_json_array(_path)
+	var raw: Array = JsonArrayLoader.load_array(_path, "skill_tree", _load_errors)
 	for i in range(raw.size()):
 		var where := "skill_tree[%d]" % i
 		var entry: Variant = raw[i]
@@ -207,36 +207,11 @@ func _load() -> void:
 	_loaded = true
 
 
-func _load_json_array(path: String) -> Array:
-	if not FileAccess.file_exists(path):
-		_load_errors.append("skill_tree: file not found at %s" % path)
-		return []
-
-	var f := FileAccess.open(path, FileAccess.READ)
-	if f == null:
-		_load_errors.append("skill_tree: failed to open %s (error %d)" % [path, FileAccess.get_open_error()])
-		return []
-
-	var text := f.get_as_text()
-	var json := JSON.new()
-	var parse_err: Error = json.parse(text)
-	if parse_err != OK:
-		_load_errors.append("skill_tree: JSON syntax error in %s at line %d: %s" % [path, json.get_error_line(), json.get_error_message()])
-		return []
-
-	var data: Variant = json.data
-	if not (data is Array):
-		_load_errors.append("skill_tree: root of %s must be a JSON array (got %s)" % [path, type_string(typeof(data))])
-		return []
-
-	return data
-
-
 func _normalize_node_numbers(node: Dictionary) -> void:
-	if _is_int_value(node.get("cost", null)):
+	if JsonArrayLoader.is_int_value(node.get("cost", null)):
 		node["cost"] = int(node["cost"])
 	var effect: Variant = node.get("effect", null)
-	if effect is Dictionary and (effect as Dictionary).has("value") and _is_int_value((effect as Dictionary)["value"]):
+	if effect is Dictionary and (effect as Dictionary).has("value") and JsonArrayLoader.is_int_value((effect as Dictionary)["value"]):
 		(effect as Dictionary)["value"] = int((effect as Dictionary)["value"])
 
 
@@ -253,7 +228,7 @@ func _validate_effect(errors: Array, where: String, effect: Variant) -> void:
 	if not ALLOWED_OPS.has(op):
 		errors.append("%s: effect.op '%s' not in whitelist %s" % [where, op, str(ALLOWED_OPS)])
 	var value_v: Variant = effect_dict.get("value", null)
-	if not _is_int_value(value_v):
+	if not JsonArrayLoader.is_int_value(value_v):
 		errors.append("%s: effect.value must be an integer (got %s)" % [where, str(value_v)])
 
 
@@ -284,12 +259,4 @@ func _has_cycle(id: String, state: Dictionary) -> bool:
 			if st == 0 and _has_cycle(req, state):
 				return true
 	state[id] = 2
-	return false
-
-
-static func _is_int_value(v: Variant) -> bool:
-	if v is int:
-		return true
-	if v is float:
-		return is_finite(v) and floor(v) == v
 	return false

@@ -15,6 +15,8 @@ extends SceneTree
 ## No `--import` step is required before this: validate()'s translation
 ## check reads translations/strings.csv directly off disk.
 
+const TranslationCheck := preload("res://src/data/translation_check.gd")
+
 var _failures: Array[String] = []
 
 # Untyped on purpose: autoload globals are not resolvable as a static
@@ -86,6 +88,9 @@ func _initialize() -> void:
 
 	var meta_memory_points_tests = load("res://tests/meta_memory_points_tests.gd").new()
 	meta_memory_points_tests.run(Callable(self, "_check"))
+
+	var meta_translation_check_tests = load("res://tests/meta_translation_check_tests.gd").new()
+	meta_translation_check_tests.run(Callable(self, "_check"))
 
 	var sfx_wiring_tests = load("res://tests/sfx_wiring_tests.gd").new()
 	sfx_wiring_tests.run(Callable(self, "_check"))
@@ -563,8 +568,8 @@ func _test_validate_rejects_ending_tone_unknown_value() -> void:
 
 
 func _test_format_specifier_counts_counts_both_kinds() -> void:
-	var counts: Dictionary = _event_db._format_specifier_counts("%d apples and %s things, %d more")
-	_check(counts.get("%d", 0) == 2 and counts.get("%s", 0) == 1, "_format_specifier_counts() counts %%d and %%s independently (got %s)" % str(counts))
+	var counts: Dictionary = TranslationCheck._format_specifier_counts("%d apples and %s things, %d more")
+	_check(counts.get("%d", 0) == 2 and counts.get("%s", 0) == 1, "TranslationCheck._format_specifier_counts() counts %%d and %%s independently (got %s)" % str(counts))
 
 
 ## Fix brief item M2: "%%" (literal percent, GDScript's/Python-style "%"
@@ -574,21 +579,21 @@ func _test_format_specifier_counts_counts_both_kinds() -> void:
 ## literal "d", zero specifiers) as one %d specifier, by treating the
 ## second "%" as the start of a new pair with the trailing "d".
 func _test_format_specifier_counts_ignores_literal_percent_pairs() -> void:
-	var counts: Dictionary = _event_db._format_specifier_counts("%%d %s%%s %d")
-	_check(counts.get("%d", 0) == 1 and counts.get("%s", 0) == 1, "_format_specifier_counts() does not miscount '%%d'/'%%s' literal-percent pairs as specifiers (got %s)" % str(counts))
+	var counts: Dictionary = TranslationCheck._format_specifier_counts("%%d %s%%s %d")
+	_check(counts.get("%d", 0) == 1 and counts.get("%s", 0) == 1, "TranslationCheck._format_specifier_counts() does not miscount '%%d'/'%%s' literal-percent pairs as specifiers (got %s)" % str(counts))
 
 
 func _test_validate_format_specifiers_flags_mismatch() -> void:
 	var errors: Array = []
-	_event_db._validate_format_specifiers(errors, "fixture.mismatch", {"en": "%d apples", "zh_TW": "顆蘋果%d%d"})
+	TranslationCheck._validate_format_specifiers(errors, "fixture.mismatch", {"en": "%d apples", "zh_TW": "顆蘋果%d%d"})
 	var found := false
 	for e in errors:
 		if String(e).find("fixture.mismatch") != -1 and String(e).find("format specifier mismatch") != -1:
 			found = true
-	_check(found, "_validate_format_specifiers() flags an en/zh_TW %%d count mismatch (1 vs 2)")
+	_check(found, "TranslationCheck._validate_format_specifiers() flags an en/zh_TW %%d count mismatch (1 vs 2)")
 
 
 func _test_validate_format_specifiers_allows_matching_counts() -> void:
 	var errors: Array = []
-	_event_db._validate_format_specifiers(errors, "fixture.match", {"en": "%d apples, %s here", "zh_TW": "這裡有%s，%d顆蘋果"})
-	_check(errors.is_empty(), "_validate_format_specifiers() reports nothing when specifier counts match (order may differ)")
+	TranslationCheck._validate_format_specifiers(errors, "fixture.match", {"en": "%d apples, %s here", "zh_TW": "這裡有%s，%d顆蘋果"})
+	_check(errors.is_empty(), "TranslationCheck._validate_format_specifiers() reports nothing when specifier counts match (order may differ)")
