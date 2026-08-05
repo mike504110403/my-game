@@ -104,6 +104,7 @@ func _initialize() -> void:
 		event_state_script.active = null
 
 	if failures.is_empty():
+		print("(the two get_tree()-null errors above, if present, are expected — pressing Start under this -s harness reaches change_scene_to_file() on a null tree after the assertion has already observed EventState.active)")
 		print("EXPORT SMOKE PASSED")
 		quit(0)
 	else:
