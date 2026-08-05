@@ -9,7 +9,6 @@ extends Control
 const BattleState := preload("res://src/battle/battle_state.gd")
 const RunState := preload("res://src/run/run_state.gd")
 const RewardScreen := preload("res://scenes/reward.gd")
-const SFX := preload("res://scenes/sfx.gd")
 
 const BACKGROUND_PATH := "res://assets/art/bg/battle.png"
 const ENEMY_ART_DIR := "res://assets/art/enemies/"
@@ -55,6 +54,11 @@ func _ready() -> void:
 			_enemy_max_hp = int(enemy_data.get("max_hp", 0))
 			_progress_label.text = tr("ui.battle.run_progress") % [_run.encounter_index(), _run.total_encounters()]
 			_load_enemy_sprite(_run.current_enemy_id())
+			# Opening hand (5 cards) is dealt as part of begin_battle() with no
+			# event dict of its own to read a "drawn" count off of — unlike
+			# end_turn()'s new_turn.drawn — so this one card_draw play is a
+			# one-time exception to the "read events, don't infer" rule below.
+			SFX.play("card_draw")
 
 	if _setup_failed:
 		push_error("Battle setup failed: %s" % str(_setup_errors))
@@ -108,15 +112,25 @@ func _on_card_pressed(hand_index: int) -> void:
 	# _execute_player_effect()); the implicit blasphemous san_cost
 	# deduction (SAN rule 1) happens before that loop and never becomes
 	# an event of its own, so it has no other seam to read from.
-	var card: Dictionary = _battle.hand()[hand_index] if hand_index >= 0 and hand_index < _battle.hand().size() else {}
+	var hand: Array = _battle.hand()
+	var card: Dictionary = hand[hand_index] if hand_index >= 0 and hand_index < hand.size() else {}
 	var san_cost: int = int(card.get("san_cost", 0))
+	# Read before play_card(): SAN already at 0 means a blasphemous card
+	# can't lose any more, so no san_loss sting plays for it.
+	var san_before: int = _battle.player_san()
 
 	var result: Dictionary = _battle.play_card(hand_index)
 	if result.get("ok", false):
 		SFX.play("card_play")
-		if san_cost > 0:
+		# san_cost and this card's effects (an OP_SAN_DAMAGE effect, e.g. a
+		# madness card's self-inflicted san_damage) can both cost SAN on the
+		# same card play — share one flag so san_loss.wav plays at most once
+		# per press instead of twice in the same frame.
+		var san_loss_triggered: bool = san_cost > 0 and san_before > 0
+		if _card_effects_cause_san_loss(result.get("events", [])):
+			san_loss_triggered = true
+		if san_loss_triggered:
 			SFX.play("san_loss")
-		_play_card_effect_sfx(result.get("events", []))
 	_refresh()
 
 
@@ -203,16 +217,19 @@ func _intent_text(intent: Dictionary) -> String:
 
 
 ## Reads play_card()'s "events" array (one dict per effect the played card
-## executed — see BattleState._execute_player_effect()) for effects that
-## have a sound: an OP_SAN_DAMAGE effect (a card whose *effect*, not its
-## san_cost, costs SAN — e.g. a madness card's self-inflicted san_damage).
-func _play_card_effect_sfx(events: Array) -> void:
+## executed — see BattleState._execute_player_effect()) for an OP_SAN_DAMAGE
+## effect (a card whose *effect*, not its san_cost, costs SAN — e.g. a
+## madness card's self-inflicted san_damage). Returns whether one fired,
+## rather than playing san_loss.wav directly, so the caller can fold this
+## into the same one-play-per-press flag as the san_cost check.
+func _card_effects_cause_san_loss(events: Array) -> bool:
 	for event in events:
 		if not (event is Dictionary):
 			continue
 		var op := String((event as Dictionary).get("op", ""))
 		if op == BattleState.OP_SAN_DAMAGE and int((event as Dictionary).get("san_lost", 0)) > 0:
-			SFX.play("san_loss")
+			return true
+	return false
 
 
 ## Reads end_turn()'s enemy_events (the resolved enemy intent, see
@@ -221,6 +238,8 @@ func _play_card_effect_sfx(events: Array) -> void:
 ## sounds their outcomes imply — never a before/after stat diff computed
 ## here.
 func _play_end_turn_sfx(result: Dictionary) -> void:
+	if not result.get("ok", false):
+		return
 	for event in (result.get("enemy_events", []) as Array):
 		if not (event is Dictionary):
 			continue

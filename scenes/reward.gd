@@ -8,7 +8,6 @@ extends Control
 ## the next encounter.
 
 const RunState := preload("res://src/run/run_state.gd")
-const SFX := preload("res://scenes/sfx.gd")
 
 const CARD_ART_DIR := "res://assets/art/cards/"
 

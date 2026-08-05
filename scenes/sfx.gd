@@ -30,9 +30,27 @@ static func play(sound_name: String) -> void:
 		push_error("SFX clip missing: %s" % path)
 		return
 
+	var stream := load(path)
+	if stream == null:
+		push_error("SFX clip failed to load: %s" % path)
+		return
+
 	var player := AudioStreamPlayer.new()
-	player.stream = load(path)
+	player.stream = stream
 	player.volume_db = VOLUME_DB
 	tree.root.add_child(player)
-	player.finished.connect(player.queue_free)
+	if not player.is_inside_tree():
+		# A caller inside another node's _ready() can run while the tree is
+		# mid-traversal and still blocked against structural changes (e.g.
+		# battle.gd's opening-hand card_draw, reached via
+		# scene_smoke_tests.gd's forced synchronous propagate_call) —
+		# add_child() above only *queues* player's entry instead of
+		# completing it, so calling play() now would error ("Playback can
+		# only happen when a node is inside the scene tree"), and deferring
+		# play() to run later would leak past a headless test run that
+		# quits before its next idle frame. Drop this one cue silently:
+		# skipping a sound beats crashing or leaking a resource at exit.
+		player.queue_free()
+		return
+	player.finished.connect(player.queue_free, CONNECT_ONE_SHOT)
 	player.play()

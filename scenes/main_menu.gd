@@ -3,7 +3,6 @@ extends Control
 ## All player-visible strings go through tr(key); no hardcoded literals.
 
 const RunState := preload("res://src/run/run_state.gd")
-const SFX := preload("res://scenes/sfx.gd")
 
 const BACKGROUND_PATH := "res://assets/art/bg/menu.png"
 
