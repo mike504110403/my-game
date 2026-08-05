@@ -11,7 +11,20 @@ extends RefCounted
 ##                                 push_error, fresh default data
 ##   - wrong root type         -> same as above
 ##   - fails schema validate() -> same as above (includes an unrecognized
-##                                 'version')
+##                                 'version'), UNLESS the only violations are
+##                                 the 'equipped' cross-field ones (an id no
+##                                 longer present in 'heirlooms', or a
+##                                 duplicate entry) — see _repair_equipped()
+##                                 below: those are repaired in place (the
+##                                 offending equipped entries are dropped,
+##                                 everything else including memory_points/
+##                                 purchased/heirlooms/runs_completed loads
+##                                 normally) rather than quarantining the
+##                                 whole file. Any OTHER violation (wrong
+##                                 field types, a 'heirlooms' duplicate,
+##                                 etc.) still means full quarantine — this
+##                                 repair path is narrowly scoped to
+##                                 'equipped', not a general leniency pass.
 ##
 ## save() writes atomically: the payload is written to a '<path>.tmp'
 ## sibling first, then the sibling is renamed onto the real path. A reader
@@ -109,6 +122,9 @@ func load() -> Dictionary:
 	var data: Variant = json.data
 	var errors := validate(data)
 	if not errors.is_empty():
+		var repaired: Variant = _repair_equipped(data)
+		if repaired != null:
+			return _normalize(repaired as Dictionary)
 		push_error("SaveStore: %s failed validation, quarantining: %s" % [_path, str(errors)])
 		_quarantine_corrupt()
 		return default_data()
@@ -233,6 +249,79 @@ func reset() -> void:
 # ---------------------------------------------------------------------------
 # Internal
 # ---------------------------------------------------------------------------
+
+## Attempts a narrow repair for a payload whose ONLY validate() violations
+## are 'equipped' cross-field ones (an entry no longer present in
+## 'heirlooms', or a duplicate entry within 'equipped' itself) — see the
+## class header's load() fallback rules. Returns the repaired Dictionary on
+## success, or null if repair does not apply (every field OTHER than
+## 'equipped's cross-field invariants must already be independently legal —
+## a wrong type, a missing field, an unrecognized version, or even a
+## duplicate WITHIN 'heirlooms' itself, are all still full-quarantine
+## territory; this function does not touch any of those).
+##
+## Re-validates the repaired candidate before returning it (rather than
+## trusting this function's own pre-checks to exactly mirror validate()'s
+## rules forever) — if the repair doesn't actually produce something legal,
+## this returns null and load() falls through to quarantine as before.
+func _repair_equipped(data: Variant) -> Variant:
+	if not (data is Dictionary):
+		return null
+	var d: Dictionary = data
+
+	if not _is_int_value(d.get("version", null)) or int(d.get("version", null)) != SCHEMA_VERSION:
+		return null
+	if not _is_nonneg_int(d.get("memory_points", null)):
+		return null
+	if not _is_nonneg_int(d.get("runs_completed", null)):
+		return null
+
+	var purchased_v: Variant = d.get("purchased", null)
+	if not (purchased_v is Dictionary):
+		return null
+	for key in (purchased_v as Dictionary).keys():
+		if not (key is String) or not ((purchased_v as Dictionary)[key] is bool):
+			return null
+
+	var heirlooms_v: Variant = d.get("heirlooms", null)
+	if not (heirlooms_v is Array):
+		return null
+	var heirlooms: Array = heirlooms_v
+	var seen_heirlooms: Dictionary = {}
+	for item in heirlooms:
+		if not (item is String):
+			return null
+		if seen_heirlooms.has(item):
+			return null  # a 'heirlooms' duplicate is NOT in this repair's scope
+		seen_heirlooms[item] = true
+
+	var equipped_v: Variant = d.get("equipped", null)
+	if not (equipped_v is Array):
+		return null
+	for item in (equipped_v as Array):
+		if not (item is String):
+			return null
+
+	# Every field is independently legal at this point — the only possible
+	# remaining validate() failures are 'equipped's cross-field invariants
+	# (not-a-subset-of-heirlooms, or a duplicate within 'equipped'). Repair
+	# by dropping any entry not held and deduping, preserving order.
+	var repaired_equipped: Array = []
+	var seen_equipped: Dictionary = {}
+	for item in (equipped_v as Array):
+		if not heirlooms.has(item):
+			continue
+		if seen_equipped.has(item):
+			continue
+		seen_equipped[item] = true
+		repaired_equipped.append(item)
+
+	var out := d.duplicate(true)
+	out["equipped"] = repaired_equipped
+	if not validate(out).is_empty():
+		return null
+	return out
+
 
 ## Renames a corrupt save file aside to '<path>.corrupt' so it's preserved
 ## for inspection instead of silently discarded. Keeps the FIRST quarantine
