@@ -97,8 +97,6 @@ var _current_event_id := ""
 var _outcome := ""
 var _encounter_count := 0
 
-var _last_errors: Array[String] = []
-
 
 # ---------------------------------------------------------------------------
 # Public seam
@@ -113,7 +111,6 @@ func setup_run(rng: RandomNumberGenerator, config: Dictionary = {}) -> Array[Str
 	var errors: Array[String] = []
 	if rng == null:
 		errors.append("rng must not be null")
-		_last_errors = errors
 		return errors
 
 	for key in config.keys():
@@ -123,7 +120,6 @@ func setup_run(rng: RandomNumberGenerator, config: Dictionary = {}) -> Array[Str
 	var db := _event_db()
 	if db == null:
 		errors.append("EventDB autoload not found")
-		_last_errors = errors
 		return errors
 
 	var all_events: Array = db.all_events()
@@ -132,7 +128,6 @@ func setup_run(rng: RandomNumberGenerator, config: Dictionary = {}) -> Array[Str
 
 	_validate_config_values(config, errors, all_events)
 	if not errors.is_empty():
-		_last_errors = errors
 		return errors
 
 	var max_hp: int = int(config.get(CONFIG_MAX_HP, DEFAULT_MAX_HP))
@@ -156,7 +151,6 @@ func setup_run(rng: RandomNumberGenerator, config: Dictionary = {}) -> Array[Str
 	else:
 		_current_event_id = String((all_events[0] as Dictionary).get("id", ""))
 
-	_last_errors = []
 	return []
 
 
@@ -284,10 +278,6 @@ func outcome() -> String:
 
 func encounter_count() -> int:
 	return _encounter_count
-
-
-func last_errors() -> Array[String]:
-	return _last_errors.duplicate()
 
 
 # ---------------------------------------------------------------------------

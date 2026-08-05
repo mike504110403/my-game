@@ -1,5 +1,5 @@
 [
-  { "id": "ending_calm", "text_key": "ending_calm.text", "art": "" },
-  { "id": "death", "text_key": "ending_death.text", "art": "" },
-  { "id": "ending_madness", "text_key": "ending_madness.text", "art": "" }
+  { "id": "ending_calm", "text_key": "ending_calm.text", "art": "", "tone": "good" },
+  { "id": "death", "text_key": "ending_death.text", "art": "", "tone": "bad" },
+  { "id": "ending_madness", "text_key": "ending_madness.text", "art": "", "tone": "bad" }
 ]

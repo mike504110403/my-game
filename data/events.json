@@ -5,8 +5,8 @@
     "text_key": "ev_start.text",
     "choices": [
       {
-        "id": "flee",
-        "text_key": "ev_start.choice_flee",
+        "id": "run_to_light",
+        "text_key": "ev_start.choice_run_to_light",
         "effects": { "hp": -15, "goto": "ev_alley" }
       },
       {
@@ -43,6 +43,21 @@
         "text_key": "ev_alley.choice_avoid",
         "requires": { "not_flag": "searched" },
         "effects": { "san": -10, "goto": "ev_ritual" }
+      },
+      {
+        "id": "listen",
+        "text_key": "ev_alley.choice_listen",
+        "effects": { "san": -8, "goto": "ev_alley" }
+      },
+      {
+        "id": "pry_door",
+        "text_key": "ev_alley.choice_pry_door",
+        "effects": { "hp": -10, "goto": "ev_alley" }
+      },
+      {
+        "id": "grapple",
+        "text_key": "ev_alley.choice_grapple",
+        "effects": { "hp": -30, "san": -30, "ending": "ending_calm" }
       }
     ]
   },
@@ -64,8 +79,8 @@
         "effects": { "san": 5, "goto": "ev_finale" }
       },
       {
-        "id": "flee",
-        "text_key": "ev_ritual.choice_flee",
+        "id": "scrape",
+        "text_key": "ev_ritual.choice_scrape",
         "effects": { "hp": -20, "goto": "ev_finale" }
       }
     ]

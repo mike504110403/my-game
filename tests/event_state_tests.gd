@@ -8,12 +8,17 @@ extends RefCounted
 ## Event/ending ids referenced below come from the real res://data/events.json
 ## (5-event placeholder chain) and res://data/endings.json (3 endings) — no
 ## fixture data is invented; see CLAUDE.md "資料驅動" convention. The chain:
-##   ev_start   -> flee (hp-loss) / search (add_item+set_flag) -> ev_alley
+##   ev_start   -> run_to_light (hp-loss) / search (add_item+set_flag) -> ev_alley
 ##   ev_alley   -> search_again (set_flag, loops) / door (item gate,
 ##                 remove_item) / wait (flag gate) / avoid (not_flag gate,
-##                 san-loss) -> ev_ritual
+##                 san-loss) / listen (san-loss, loops) / pry_door (hp-loss,
+##                 loops) / grapple (hp+san-loss, declares ending_calm) ->
+##                 ev_ritual (listen/pry_door/grapple loop back to ev_alley
+##                 itself — the P1 fix-round's resource-draining loop that
+##                 makes the default no-config start able to reach both the
+##                 death and madness endings; see tests/reachability_tests.gd)
 ##   ev_ritual  -> insight (san_max gate) / pray (san_min gate, san heal) /
-##                 flee (hp-loss) -> ev_finale
+##                 scrape (hp-loss) -> ev_finale
 ##   ev_finale  -> rest (hp heal, loops) / accept -> ending "ending_calm"
 ##   ev_madness_onset -> succumb -> ending "ending_madness"
 ## setup_run()'s entry_event config lets every test jump straight to the
@@ -263,8 +268,8 @@ func _test_gate_not_flag_disables_choice(check: Callable) -> void:
 
 func _test_effect_hp_loss_clamped_at_zero(check: Callable) -> void:
 	var state := _new_state({"entry_event": "ev_start", "start_hp": 10, "max_hp": 70})
-	var result: Dictionary = state.choose(_choice_index(state.current_event(), "flee"))
-	check.call(result.get("ok", false), "effect hp: choosing 'flee' succeeds")
+	var result: Dictionary = state.choose(_choice_index(state.current_event(), "run_to_light"))
+	check.call(result.get("ok", false), "effect hp: choosing 'run_to_light' succeeds")
 	check.call(state.hp() == 0, "effect hp: loss of 15 from start_hp 10 clamps at 0, not negative")
 	check.call(int(result.get("applied", {}).get("hp_delta", 1)) == -10, "effect hp: applied.hp_delta reports the actual clamped delta (-10, not -15)")
 
@@ -314,8 +319,8 @@ func _test_effect_set_flag(check: Callable) -> void:
 
 func _test_effect_goto_advances_current_event(check: Callable) -> void:
 	var state := _new_state({"entry_event": "ev_start"})
-	state.choose(_choice_index(state.current_event(), "flee"))
-	check.call(String(state.current_event().get("id", "")) == "ev_alley", "effect goto: 'flee' advances current_event() to 'ev_alley'")
+	state.choose(_choice_index(state.current_event(), "run_to_light"))
+	check.call(String(state.current_event().get("id", "")) == "ev_alley", "effect goto: 'run_to_light' advances current_event() to 'ev_alley'")
 
 
 func _test_effect_ending_sets_outcome(check: Callable) -> void:
@@ -332,13 +337,13 @@ func _test_effect_ending_sets_outcome(check: Callable) -> void:
 
 ## MAJOR mutation target (brief acceptance criterion 3, ★2): removing the
 ## hp<=0 forced-death check in EventState._resolve_transition() turns this
-## red — the run would instead follow 'flee's declared goto to ev_finale
+## red — the run would instead follow 'scrape's declared goto to ev_finale
 ## with outcome() still empty, instead of ending at "death".
 func _test_forced_death_on_hp_zero_overrides_declared_goto(check: Callable) -> void:
 	var state := _new_state({"entry_event": "ev_ritual", "start_hp": 15, "max_hp": 70})
-	var result: Dictionary = state.choose(_choice_index(state.current_event(), "flee"))
+	var result: Dictionary = state.choose(_choice_index(state.current_event(), "scrape"))
 	check.call(state.hp() == 0, "forced death: hp clamps to 0 from the -20 hp effect")
-	check.call(state.outcome() == "death", "forced death: outcome() becomes 'death', not 'ev_finale' (flee's declared goto)")
+	check.call(state.outcome() == "death", "forced death: outcome() becomes 'death', not 'ev_finale' (scrape's declared goto)")
 	check.call(String(result.get("applied", {}).get("transition", "")) == "forced_death", "forced death: applied.transition reports 'forced_death'")
 	check.call(state.current_event().is_empty(), "forced death: current_event() is empty once the run has ended")
 
@@ -374,7 +379,7 @@ func _test_in_madness_flag_prevents_retrigger(check: Callable) -> void:
 func _test_encounter_count_increments_on_success_only(check: Callable) -> void:
 	var state := _new_state({"entry_event": "ev_start"})
 	check.call(state.encounter_count() == 0, "encounter_count: starts at 0")
-	state.choose(_choice_index(state.current_event(), "flee"))
+	state.choose(_choice_index(state.current_event(), "run_to_light"))
 	check.call(state.encounter_count() == 1, "encounter_count: +1 after one successful choose()")
 	state.choose(999)
 	check.call(state.encounter_count() == 1, "encounter_count: unaffected by a rejected (invalid index) choose() call")
@@ -465,8 +470,8 @@ func _test_integration_walkthrough_normal_ending(check: Callable) -> void:
 	check.call(String(state.current_event().get("id", "")) == "ev_ritual", "walkthrough (calm): advances to ev_ritual")
 
 	var hp_before := state.hp()
-	state.choose(_choice_index(state.current_event(), "flee"))
-	check.call(state.hp() == max(0, hp_before - 20), "walkthrough (calm): 'flee' costs 20 hp")
+	state.choose(_choice_index(state.current_event(), "scrape"))
+	check.call(state.hp() == max(0, hp_before - 20), "walkthrough (calm): 'scrape' costs 20 hp")
 	check.call(String(state.current_event().get("id", "")) == "ev_finale", "walkthrough (calm): advances to ev_finale")
 
 	state.choose(_choice_index(state.current_event(), "accept"))
@@ -476,8 +481,8 @@ func _test_integration_walkthrough_normal_ending(check: Callable) -> void:
 
 func _test_integration_walkthrough_death_ending(check: Callable) -> void:
 	var state := _new_state({"start_hp": 12, "entry_event": "ev_ritual"}, 7)
-	state.choose(_choice_index(state.current_event(), "flee"))
-	check.call(state.outcome() == "death", "walkthrough (death): a low-hp 'flee' ends the run at 'death'")
+	state.choose(_choice_index(state.current_event(), "scrape"))
+	check.call(state.outcome() == "death", "walkthrough (death): a low-hp 'scrape' ends the run at 'death'")
 	check.call(state.hp() == 0, "walkthrough (death): hp is 0 at the death ending")
 
 

@@ -20,12 +20,19 @@ extends Node
 ##     requires keys (all optional): san_min/san_max(int), item/flag/not_flag(str)
 ##     effects keys: hp/san(int, +/-), add_item/remove_item/set_flag(str),
 ##                   goto(event id) XOR ending(ending id) — exactly one required
-##   ending: {id, text_key, art?}
+##   ending: {id, text_key, art?, tone(required, "good"/"bad" — see ALLOWED_TONES)}
 ##
 ## Translation completeness note: strings.csv is the source of truth for
 ## translations, not the compiled .translation resources — see card_db.gd's
 ## (now-deleted) header comment for the full rationale; the same dual-source
 ## check (raw CSV vs. compiled TranslationServer) is reused verbatim here.
+##
+## Content convention: an effects.hp (or .san) value far in excess of
+## max_hp/max_san is a deliberate placeholder idiom, not a bug — clamping in
+## EventState._apply_effects() turns it into "fully heal" without the
+## content author needing to know the numeric cap. See ev_finale.rest's
+## "hp": 999 in data/events.json for the placeholder example P3 may keep or
+## replace with an explicit number once real max_hp values are tuned.
 
 const EVENTS_PATH := "res://data/events.json"
 const ENDINGS_PATH := "res://data/endings.json"
@@ -50,6 +57,10 @@ const EFFECTS_KEYS: Array[String] = ["hp", "san", "add_item", "remove_item", "se
 const REQUIRED_MADNESS_EVENT_ID := "ev_madness_onset"
 const REQUIRED_DEATH_ENDING_ID := "death"
 
+## ending.tone whitelist — ending.gd reads this to pick its victory/defeat
+## sfx instead of pattern-matching the ending id (see fix brief item T2).
+const ALLOWED_TONES: Array[String] = ["good", "bad"]
+
 ## Any new tr() key added in a scene script MUST be added here as well, or
 ## translation validation will silently not cover it (same rule as the old
 ## registry's
@@ -64,6 +75,7 @@ const UI_TRANSLATION_KEYS: Array[String] = [
 	"ui.event.locked_san",
 	"ui.event.locked_item",
 	"ui.event.locked_flag",
+	"ui.event.locked_suffix",
 	"ui.ending.back",
 ]
 
@@ -381,6 +393,12 @@ func _validate_endings(errors: Array) -> void:
 		if String(ending.get("text_key", "")) == "":
 			errors.append("ending '%s': missing text_key" % id)
 
+		var tone := String(ending.get("tone", ""))
+		if tone == "":
+			errors.append("ending '%s': missing tone" % id)
+		elif not ALLOWED_TONES.has(tone):
+			errors.append("ending '%s': tone must be one of %s (got '%s')" % [id, str(ALLOWED_TONES), tone])
+
 	# Transition targets can only be checked once every id above is known.
 	_validate_transition_targets(errors)
 
@@ -403,6 +421,7 @@ func _validate_translations(errors: Array) -> void:
 	for key in keys.keys():
 		if key == "":
 			continue
+		var locale_values: Dictionary = {}
 		for locale in TRANSLATION_LOCALES:
 			var csv_value := ""
 			var found := false
@@ -414,9 +433,50 @@ func _validate_translations(errors: Array) -> void:
 				errors.append("translation: key '%s' missing or empty in strings.csv for locale '%s'" % [key, locale])
 				continue
 
+			locale_values[locale] = csv_value
+
 			var compiled_value := _resolve_compiled_translation(key, locale)
 			if compiled_value != csv_value:
 				errors.append("translation: key '%s' locale '%s' — compiled .translation ('%s') is stale vs strings.csv ('%s'); rerun --import" % [key, locale, compiled_value, csv_value])
+
+		_validate_format_specifiers(errors, key, locale_values)
+
+
+## Compares %d/%s occurrence counts across every locale that has a value for
+## `key` (locales missing a value were already flagged above and are simply
+## skipped here). Order-insensitive on purpose — a translator may reorder
+## placeholders to fit the target language's grammar; only the count per
+## specifier needs to match, or a %d that becomes a %s (or vice versa) in
+## one locale would silently corrupt String.format()/`%` substitution at
+## runtime instead of being caught at validate() time.
+func _validate_format_specifiers(errors: Array, key: String, locale_values: Dictionary) -> void:
+	if locale_values.size() < 2:
+		return
+	var reference_locale: String = TRANSLATION_LOCALES[0]
+	if not locale_values.has(reference_locale):
+		return
+	var reference_counts: Dictionary = _format_specifier_counts(String(locale_values[reference_locale]))
+	for locale in locale_values.keys():
+		if locale == reference_locale:
+			continue
+		var counts: Dictionary = _format_specifier_counts(String(locale_values[locale]))
+		if counts != reference_counts:
+			errors.append("translation: key '%s' format specifier mismatch between '%s' (%s) and '%s' (%s)" % [key, reference_locale, str(reference_counts), locale, str(counts)])
+
+
+## Counts %s/%d occurrences in `text`. Static + pure so it can be unit-tested
+## directly without going through the CSV/TranslationServer pipeline.
+static func _format_specifier_counts(text: String) -> Dictionary:
+	var counts := {"%s": 0, "%d": 0}
+	var i := 0
+	while i < text.length() - 1:
+		var pair := text.substr(i, 2)
+		if counts.has(pair):
+			counts[pair] += 1
+			i += 2
+		else:
+			i += 1
+	return counts
 
 
 func _collect_translation_keys() -> Dictionary:

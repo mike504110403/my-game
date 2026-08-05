@@ -33,7 +33,8 @@ func _ready() -> void:
 	_outcome_label.text = tr(String(ending.get("text_key", "")))
 	_back_button.text = tr("ui.ending.back")
 
-	SFX.play("victory" if _is_positive_ending(ending_id) else "defeat")
+	var is_good_tone := String(ending.get("tone", "")) == "good"
+	SFX.play("victory" if is_good_tone else "defeat")
 
 
 func _load_background() -> void:
@@ -42,19 +43,6 @@ func _load_background() -> void:
 	else:
 		push_error("Ending background missing: %s" % BACKGROUND_PATH)
 		_background.visible = false
-
-
-## The "death/madness 系" heuristic from the brief: the hardcoded death
-## ending id, or any ending id containing "madness" (content-author
-## convention for the madness storyline's endings — P3 may add more than
-## the one ending_madness id this wave ships), plays the defeat sting;
-## everything else plays victory.
-func _is_positive_ending(ending_id: String) -> bool:
-	if ending_id == EventState.DEATH_ENDING_ID:
-		return false
-	if ending_id.findn("madness") != -1:
-		return false
-	return true
 
 
 func _on_back_pressed() -> void:

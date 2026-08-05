@@ -33,6 +33,14 @@ func _load_background() -> void:
 
 func _on_start_pressed() -> void:
 	SFX.play("click")
+	var validation_errors: Array = EventDB.validate()
+	if not validation_errors.is_empty():
+		# Soft lock: refuse to start a run against known-bad data instead of
+		# handing the player a broken/unreachable event chain. See fix
+		# brief item T1.
+		push_error("EventDB.validate() found errors, refusing to start a run: %s" % str(validation_errors))
+		return
+
 	var state := EventState.new()
 	var rng := RandomNumberGenerator.new()
 	rng.randomize()

@@ -47,6 +47,17 @@ func _refresh() -> void:
 		return
 
 	var event: Dictionary = _state.current_event()
+	if event.is_empty():
+		# Defensive: outcome() is "" (not an ending) yet current_event() came
+		# back empty — the run is pointed at an event id EventDB doesn't
+		# have. EventDB.validate() at main_menu.gd's start gate should have
+		# already caught this at data-load time; reaching it here means a
+		# runtime data error slipped through, so bail out to the menu
+		# instead of rendering a blank/broken event screen.
+		push_error("EventState.current_event() is empty while outcome() is still \"\" — data error, returning to main menu")
+		get_tree().change_scene_to_file("res://scenes/main_menu.tscn")
+		return
+
 	_hp_label.text = tr("ui.event.hp") % [_state.hp(), _state.max_hp()]
 	_san_label.text = tr("ui.event.san") % [_state.san(), _state.max_san()]
 	_items_label.text = tr("ui.event.items") % _state.items().size()
@@ -92,7 +103,7 @@ func _rebuild_choices(choices: Array) -> void:
 		if not enabled:
 			var reason := String(choice.get("locked_reason", ""))
 			if reason != "":
-				label_text += " — %s" % tr(reason)
+				label_text = tr("ui.event.locked_suffix") % [label_text, tr(reason)]
 
 		var button := Button.new()
 		button.text = label_text
