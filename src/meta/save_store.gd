@@ -15,9 +15,16 @@ extends RefCounted
 ##
 ## save() writes atomically: the payload is written to a '<path>.tmp'
 ## sibling first, then the sibling is renamed onto the real path. A reader
-## can therefore never observe a half-written save file. save() also
-## refuses (returns false, writes nothing) if the payload doesn't pass the
-## same schema validate() load() uses.
+## can therefore never observe a half-written save file. The rename step
+## overwrites an existing target file in place (verified on Godot 4.7.1:
+## DirAccess.rename() onto an existing destination succeeds with err==OK)
+## — there is no separate remove-then-rename step, so the target path is
+## never briefly absent. save() also refuses (returns false, writes
+## nothing) if the payload doesn't pass the same schema validate() load()
+## uses, and if the tmp write itself reports an I/O error (checked via
+## FileAccess.get_error()) the tmp file is discarded and the rename never
+## happens — a partially written tmp file can never get renamed onto the
+## real path.
 ##
 ## Schema v1 (SCHEMA_VERSION):
 ##   {
@@ -36,6 +43,22 @@ const DEFAULT_PATH := "user://sanity_toll_save.json"
 const SCHEMA_VERSION := 1
 
 var _path: String
+
+## White-box instrumentation only: every filesystem operation save()/
+## reset()/_quarantine_corrupt() perform gets appended here as a short
+## string. Not used by production logic — exists purely so tests can
+## assert on the *sequence* of fs operations (e.g. "no remove(_path) ever
+## happened during save()") instead of only on before/after file state,
+## which a subtly wrong implementation could still satisfy by accident.
+var _op_log: Array = []
+
+## Test-only fault injection. GDScript's FileAccess gives no clean way to
+## force a real disk I/O error (no fake filesystem, no writable-then-full
+## disk in a headless test run), so this lets a test simulate "the tmp
+## write reported an error" without actually corrupting anything — it's
+## the seam the write-error-abort branch in save() is tested through.
+## Always false outside tests; never read by anything except save().
+var _debug_force_write_error := false
 
 
 func _init(path: String = DEFAULT_PATH) -> void:
@@ -112,8 +135,23 @@ func validate(data: Variant) -> Array:
 			elif not ((purchased_v as Dictionary)[key] is bool):
 				errors.append("purchased['%s'] must be a bool" % str(key))
 
-	_validate_string_array(errors, d.get("heirlooms", null), "heirlooms")
-	_validate_string_array(errors, d.get("equipped", null), "equipped")
+	var heirlooms_v: Variant = d.get("heirlooms", null)
+	var equipped_v: Variant = d.get("equipped", null)
+	_validate_string_array(errors, heirlooms_v, "heirlooms")
+	_validate_string_array(errors, equipped_v, "equipped")
+
+	# Cross-field invariants below only make sense once both fields are at
+	# least shaped correctly (arrays) — a shape error above already covers
+	# the "not an array" case, so these are additional checks layered on
+	# top of that, not a replacement for it.
+	if heirlooms_v is Array:
+		_validate_no_duplicates(errors, heirlooms_v as Array, "heirlooms")
+	if equipped_v is Array:
+		_validate_no_duplicates(errors, equipped_v as Array, "equipped")
+		if heirlooms_v is Array:
+			for id in (equipped_v as Array):
+				if not (heirlooms_v as Array).has(id):
+					errors.append("equipped: '%s' is equipped but not present in heirlooms (equipped must be a subset of heirlooms)" % str(id))
 
 	if not _is_nonneg_int(d.get("runs_completed", null)):
 		errors.append("runs_completed must be an integer >= 0 (got %s)" % str(d.get("runs_completed", null)))
@@ -134,18 +172,33 @@ func save(data: Dictionary) -> bool:
 	if f == null:
 		push_error("SaveStore: failed to open %s for write (error %d)" % [tmp_path, FileAccess.get_open_error()])
 		return false
-	f.store_string(JSON.stringify(_normalize(data)))
-	f.close()
+	_op_log.append("open_write:%s" % tmp_path)
 
-	var dir := DirAccess.open("user://")
-	if dir == null:
-		push_error("SaveStore: failed to open user:// directory for atomic rename")
+	f.store_string(JSON.stringify(_normalize(data)))
+	var write_err := f.get_error()
+	f.close()
+	if _debug_force_write_error:
+		write_err = FAILED
+	if write_err != OK:
+		push_error("SaveStore: I/O error while writing %s (error %d); discarding tmp file, not renaming" % [tmp_path, write_err])
+		_op_log.append("write_error:%s" % tmp_path)
+		var cleanup_dir := DirAccess.open(_path.get_base_dir())
+		if cleanup_dir != null and cleanup_dir.file_exists(tmp_path):
+			cleanup_dir.remove(tmp_path)
 		return false
-	if dir.file_exists(_path):
-		var rm_err := dir.remove(_path)
-		if rm_err != OK:
-			push_error("SaveStore: failed to remove existing %s before rename (error %d)" % [_path, rm_err])
-			return false
+
+	var dir := DirAccess.open(_path.get_base_dir())
+	if dir == null:
+		push_error("SaveStore: failed to open '%s' for atomic rename" % _path.get_base_dir())
+		return false
+	# No remove-then-rename here on purpose: DirAccess.rename() overwrites
+	# an existing destination directly (verified on Godot 4.7.1, err==OK),
+	# so the target path is never briefly absent mid-save. A prior version
+	# of this method removed the target first — that reopened exactly the
+	# "reader observes a half-written/missing save" window save() exists
+	# to close, so it's gone; _op_log below is what a mutation re-adding a
+	# remove(_path) step is asserted against.
+	_op_log.append("rename:%s->%s" % [tmp_path, _path])
 	var rename_err := dir.rename(tmp_path, _path)
 	if rename_err != OK:
 		push_error("SaveStore: failed to rename %s -> %s (error %d)" % [tmp_path, _path, rename_err])
@@ -153,15 +206,15 @@ func save(data: Dictionary) -> bool:
 	return true
 
 
-## Deletes the save file, if present. Test/debug use only.
+## Deletes the save file (and any '.tmp'/'.corrupt' siblings), if present.
+## Test/debug use only.
 func reset() -> void:
-	var dir := DirAccess.open("user://")
+	var dir := DirAccess.open(_path.get_base_dir())
 	if dir == null:
 		return
-	if dir.file_exists(_path):
-		dir.remove(_path)
-	if dir.file_exists(_path + ".tmp"):
-		dir.remove(_path + ".tmp")
+	for suffix in ["", ".tmp", ".corrupt"]:
+		if dir.file_exists(_path + suffix):
+			dir.remove(_path + suffix)
 
 
 # ---------------------------------------------------------------------------
@@ -169,15 +222,21 @@ func reset() -> void:
 # ---------------------------------------------------------------------------
 
 ## Renames a corrupt save file aside to '<path>.corrupt' so it's preserved
-## for inspection instead of silently discarded. Overwrites any previous
-## quarantine file (only the latest corruption matters).
+## for inspection instead of silently discarded. Keeps the FIRST quarantine
+## sample if one already exists — repeated corruption on subsequent runs
+## must not clobber the forensic evidence from the first — and simply
+## discards the new corrupt file from the live path in that case (the live
+## path still ends up clear either way, which is all load()'s fallback to
+## default_data() needs).
 func _quarantine_corrupt() -> void:
-	var dir := DirAccess.open("user://")
+	var dir := DirAccess.open(_path.get_base_dir())
 	if dir == null:
 		return
 	var corrupt_path := _path + ".corrupt"
 	if dir.file_exists(corrupt_path):
-		dir.remove(corrupt_path)
+		if dir.file_exists(_path):
+			dir.remove(_path)
+		return
 	if dir.file_exists(_path):
 		dir.rename(_path, corrupt_path)
 
@@ -189,6 +248,21 @@ func _validate_string_array(errors: Array, value: Variant, field: String) -> voi
 	for item in (value as Array):
 		if not (item is String):
 			errors.append("%s: entries must be strings (got %s)" % [field, type_string(typeof(item))])
+
+
+## `equipped`/`heirlooms` are set-like — a duplicate entry would otherwise
+## silently double an heirloom's aggregated effect (HeirloomVault sums per
+## entry in the list, not per unique id) the moment such data reached
+## HeirloomVault.aggregate_equipped(). Rejecting duplicates here is what
+## keeps that scenario from ever reaching a real save file.
+func _validate_no_duplicates(errors: Array, arr: Array, field: String) -> void:
+	var seen: Dictionary = {}
+	for item in arr:
+		var key := str(item)
+		if seen.has(key):
+			errors.append("%s: duplicate entry '%s'" % [field, key])
+		else:
+			seen[key] = true
 
 
 ## Promotes clean integer-valued floats (as produced by JSON.parse, which
@@ -209,7 +283,7 @@ static func _is_int_value(v: Variant) -> bool:
 	if v is int:
 		return true
 	if v is float:
-		return floor(v) == v
+		return is_finite(v) and floor(v) == v
 	return false
 
 

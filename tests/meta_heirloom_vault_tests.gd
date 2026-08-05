@@ -37,6 +37,9 @@ func run(check: Callable) -> void:
 	_test_validate_rejects_start_item_missing_item_key(check)
 	_test_validate_rejects_effect_value_non_integer(check)
 	_test_validate_rejects_source_ending_bad_format(check)
+	_test_validate_rejects_missing_name_key(check)
+	_test_validate_rejects_missing_desc_key(check)
+	_test_validate_rejects_infinite_effect_value(check)
 
 
 func _fresh_save() -> Dictionary:
@@ -290,5 +293,69 @@ func _test_validate_rejects_source_ending_bad_format(check: Callable) -> void:
 		if String(e).find("does not look like an ending id") != -1:
 			found = true
 	check.call(found, "validate() flags a source_ending that doesn't look like a real ending id")
+
+	vault.reload()
+
+
+func _test_validate_rejects_missing_name_key(check: Callable) -> void:
+	var vault := HeirloomVault.new()
+	vault.validate()
+	vault._items["fixture_no_name_key"] = {
+		"id": "fixture_no_name_key",
+		"desc_key": "heirloom.pallid_mask.desc",
+		"source_ending": "ending_calm",
+		"effects": [{"op": "max_hp", "value": 1}],
+	}
+	vault._item_order.append("fixture_no_name_key")
+
+	var errors := vault.validate()
+	var found := false
+	for e in errors:
+		if String(e).find("fixture_no_name_key") != -1 and String(e).find("missing name_key") != -1:
+			found = true
+	check.call(found, "validate() flags a heirloom missing name_key")
+
+	vault.reload()
+
+
+func _test_validate_rejects_missing_desc_key(check: Callable) -> void:
+	var vault := HeirloomVault.new()
+	vault.validate()
+	vault._items["fixture_no_desc_key"] = {
+		"id": "fixture_no_desc_key",
+		"name_key": "heirloom.pallid_mask.name",
+		"source_ending": "ending_calm",
+		"effects": [{"op": "max_hp", "value": 1}],
+	}
+	vault._item_order.append("fixture_no_desc_key")
+
+	var errors := vault.validate()
+	var found := false
+	for e in errors:
+		if String(e).find("fixture_no_desc_key") != -1 and String(e).find("missing desc_key") != -1:
+			found = true
+	check.call(found, "validate() flags a heirloom missing desc_key")
+
+	vault.reload()
+
+
+func _test_validate_rejects_infinite_effect_value(check: Callable) -> void:
+	var vault := HeirloomVault.new()
+	vault.validate()
+	vault._items["fixture_infinite_value"] = {
+		"id": "fixture_infinite_value",
+		"name_key": "heirloom.pallid_mask.name",
+		"desc_key": "heirloom.pallid_mask.desc",
+		"source_ending": "ending_calm",
+		"effects": [{"op": "max_hp", "value": 1.0 / 0.0}],
+	}
+	vault._item_order.append("fixture_infinite_value")
+
+	var errors := vault.validate()
+	var found := false
+	for e in errors:
+		if String(e).find("value must be an integer") != -1:
+			found = true
+	check.call(found, "validate() flags an effects[].value of inf (is_finite() guard)")
 
 	vault.reload()

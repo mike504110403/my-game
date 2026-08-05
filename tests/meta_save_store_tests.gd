@@ -8,10 +8,13 @@ extends RefCounted
 ## player's actual user:// data dir. Every SaveStore instance created in
 ## this file is constructed with an explicit unique `user://test_*.json`
 ## path (never the default) and cleaned up after use — run() itself
-## brackets the whole suite with a guard asserting the real save path's
-## existence never changed (see _test_never_touches_real_save_path()).
+## brackets the whole suite with a guard snapshotting the real save
+## path's existence AND content before/after, so a test that accidentally
+## touched it (not just created/deleted it, but silently rewrote its
+## bytes) would also be caught.
 
 const SaveStore := preload("res://src/meta/save_store.gd")
+const HeirloomVault := preload("res://src/meta/heirloom_vault.gd")
 
 var _path_counter := 0
 
@@ -19,24 +22,44 @@ var _path_counter := 0
 func run(check: Callable) -> void:
 	var real_path := SaveStore.DEFAULT_PATH
 	var real_existed_before := FileAccess.file_exists(real_path)
+	var real_content_before := _read_raw(real_path) if real_existed_before else ""
 
 	_test_load_missing_file_returns_default(check)
 	_test_save_then_load_round_trips(check)
 	_test_load_corrupt_json_falls_back_and_quarantines(check)
 	_test_load_wrong_root_type_falls_back_and_quarantines(check)
 	_test_load_unrecognized_version_falls_back_and_quarantines(check)
+	_test_corrupt_quarantine_keeps_first_sample(check)
+
 	_test_save_rejects_negative_memory_points(check)
 	_test_save_rejects_purchased_non_dict(check)
 	_test_save_rejects_purchased_non_bool_value(check)
 	_test_save_rejects_heirlooms_non_array(check)
 	_test_save_rejects_heirlooms_non_string_entries(check)
 	_test_save_rejects_equipped_non_array(check)
+	_test_save_rejects_equipped_non_string_entries(check)
 	_test_save_rejects_runs_completed_negative(check)
+	_test_save_rejects_version_missing(check)
+	_test_save_rejects_version_non_numeric(check)
+	_test_save_rejects_memory_points_infinite(check)
+
+	_test_save_rejects_duplicate_heirlooms(check)
+	_test_save_rejects_duplicate_equipped(check)
+	_test_save_rejects_equipped_not_subset_of_heirlooms(check)
+	_test_equipped_duplicate_would_double_count_if_not_rejected(check)
+
 	_test_save_is_atomic_via_tmp_then_rename(check)
 	_test_save_replaces_poisoned_target_file(check)
-	_test_reset_removes_save_file(check)
+	_test_save_overwrites_existing_target_without_removing_it_first(check)
+	_test_save_aborts_on_write_error_without_renaming(check)
 
-	check.call(FileAccess.file_exists(real_path) == real_existed_before, "meta_save_store_tests never altered the real save path's existence (%s)" % real_path)
+	_test_reset_removes_save_file(check)
+	_test_reset_removes_corrupt_sibling(check)
+
+	var real_existed_after := FileAccess.file_exists(real_path)
+	check.call(real_existed_after == real_existed_before, "meta_save_store_tests never altered the real save path's existence (%s)" % real_path)
+	if real_existed_before and real_existed_after:
+		check.call(_read_raw(real_path) == real_content_before, "meta_save_store_tests never altered the real save file's content (%s)" % real_path)
 
 
 # ---------------------------------------------------------------------------
@@ -159,6 +182,26 @@ func _test_load_unrecognized_version_falls_back_and_quarantines(check: Callable)
 	_cleanup(path)
 
 
+## Review fix #5: a '.corrupt' quarantine file already sitting there (from
+## an earlier corruption) must NOT be clobbered by a newer one — the first
+## forensic sample is what matters. The live path must still end up clear
+## either way (load() still falls back to default_data()).
+func _test_corrupt_quarantine_keeps_first_sample(check: Callable) -> void:
+	var path := _make_path()
+	_cleanup(path)
+	var first_sample := "FIRST_CORRUPT_SAMPLE"
+	_write_raw(path + ".corrupt", first_sample)
+	_write_raw(path, "{second broken json")
+	var store := SaveStore.new(path)
+
+	var data := store.load()
+	check.call(data == store.default_data(), "load() still falls back to default_data() when a '.corrupt' sample already exists")
+	check.call(_read_raw(path + ".corrupt") == first_sample, "an existing '.corrupt' quarantine file is not overwritten by a newer corruption")
+	check.call(not FileAccess.file_exists(path), "the live path is still cleared even when the new corruption isn't the one quarantined")
+
+	_cleanup(path)
+
+
 # ---------------------------------------------------------------------------
 # validate() / save() rejection matrix
 # ---------------------------------------------------------------------------
@@ -218,6 +261,15 @@ func _test_save_rejects_equipped_non_array(check: Callable) -> void:
 	_cleanup(path)
 
 
+func _test_save_rejects_equipped_non_string_entries(check: Callable) -> void:
+	var path := _make_path()
+	var store := SaveStore.new(path)
+	var data := store.default_data()
+	data["equipped"] = [1, 2]
+	check.call(not store.save(data), "save() rejects equipped entries that aren't strings")
+	_cleanup(path)
+
+
 func _test_save_rejects_runs_completed_negative(check: Callable) -> void:
 	var path := _make_path()
 	var store := SaveStore.new(path)
@@ -227,8 +279,99 @@ func _test_save_rejects_runs_completed_negative(check: Callable) -> void:
 	_cleanup(path)
 
 
+func _test_save_rejects_version_missing(check: Callable) -> void:
+	var path := _make_path()
+	var store := SaveStore.new(path)
+	var data := store.default_data()
+	data.erase("version")
+	check.call(not store.save(data), "save() rejects a payload with no 'version' key")
+	_cleanup(path)
+
+
+func _test_save_rejects_version_non_numeric(check: Callable) -> void:
+	var path := _make_path()
+	var store := SaveStore.new(path)
+	var data := store.default_data()
+	data["version"] = "one"
+	check.call(not store.save(data), "save() rejects a non-numeric 'version'")
+	_cleanup(path)
+
+
+## Review fix #7: is_finite() rejects inf, which floor(inf) == inf would
+## otherwise let slip through as a "clean integer-valued float".
+func _test_save_rejects_memory_points_infinite(check: Callable) -> void:
+	var path := _make_path()
+	var store := SaveStore.new(path)
+	var data := store.default_data()
+	data["memory_points"] = 1.0 / 0.0
+	check.call(not store.save(data), "save() rejects memory_points == inf")
+	_cleanup(path)
+
+
 # ---------------------------------------------------------------------------
-# ★ atomic write (tmp + rename)
+# ★ equipped/heirlooms set-like invariants (review fix #3)
+# ---------------------------------------------------------------------------
+
+func _test_save_rejects_duplicate_heirlooms(check: Callable) -> void:
+	var path := _make_path()
+	var store := SaveStore.new(path)
+	var data := store.default_data()
+	data["heirlooms"] = ["pallid_mask", "pallid_mask"]
+	check.call(not store.save(data), "save() rejects a heirlooms array with a duplicate entry")
+	_cleanup(path)
+
+
+func _test_save_rejects_duplicate_equipped(check: Callable) -> void:
+	var path := _make_path()
+	var store := SaveStore.new(path)
+	var data := store.default_data()
+	data["heirlooms"] = ["pallid_mask"]
+	data["equipped"] = ["pallid_mask", "pallid_mask"]
+	check.call(not store.save(data), "save() rejects an equipped array with a duplicate entry")
+	_cleanup(path)
+
+
+func _test_save_rejects_equipped_not_subset_of_heirlooms(check: Callable) -> void:
+	var path := _make_path()
+	var store := SaveStore.new(path)
+	var data := store.default_data()
+	data["heirlooms"] = []
+	data["equipped"] = ["pallid_mask"]
+	check.call(not store.save(data), "save() rejects an equipped id that isn't present in heirlooms")
+	_cleanup(path)
+
+
+## Regression stake: demonstrates WHY the duplicate-equipped rejection
+## above matters, not just that it fires. HeirloomVault.aggregate_equipped()
+## sums per list entry, not per unique id — so if a duplicate-equipped
+## save ever slipped past validate(), the player's bonus would silently
+## double. This nails down that SaveStore.validate() is the actual guard:
+## it rejects the data validate() sees before it ever reaches
+## aggregate_equipped(), even though aggregate_equipped() itself has no
+## dedup logic of its own (it doesn't need any, given this invariant).
+func _test_equipped_duplicate_would_double_count_if_not_rejected(check: Callable) -> void:
+	var path := _make_path()
+	var store := SaveStore.new(path)
+	var dubious_data := {
+		"version": 1,
+		"memory_points": 0,
+		"purchased": {},
+		"heirlooms": ["pallid_mask"],
+		"equipped": ["pallid_mask", "pallid_mask"],
+		"runs_completed": 0,
+	}
+
+	check.call(not store.validate(dubious_data).is_empty(), "SaveStore.validate() rejects the duplicate-equipped payload before it can reach HeirloomVault")
+
+	var vault := HeirloomVault.new()
+	var agg := vault.aggregate_equipped(dubious_data)
+	check.call(int(agg.get("max_san_bonus", 0)) == 10, "if such data ever bypassed validate(), aggregate_equipped() would double pallid_mask's +5 max_san to +10 — proof the validate() rejection above is load-bearing, not decorative")
+
+	_cleanup(path)
+
+
+# ---------------------------------------------------------------------------
+# ★ atomic write (tmp + rename-overwrite, no remove-then-rename)
 # ---------------------------------------------------------------------------
 
 ## Seeds the '<path>.tmp' sibling with a garbage sentinel BEFORE calling
@@ -281,6 +424,68 @@ func _test_save_replaces_poisoned_target_file(check: Callable) -> void:
 	_cleanup(path)
 
 
+## ★ Review fix #1: save() must overwrite an existing target via
+## DirAccess.rename() directly — NOT remove(_path) then rename(). Checking
+## before/after file state alone can't distinguish the two strategies (both
+## end with the target holding the new content), so this asserts on the
+## actual sequence of fs operations save() performed via `_op_log`: a
+## mutation that reintroduces a `dir.remove(_path)` step before the rename
+## is exactly what this is built to catch.
+func _test_save_overwrites_existing_target_without_removing_it_first(check: Callable) -> void:
+	var path := _make_path()
+	_cleanup(path)
+	_write_raw(path, "OLD_CONTENT_BEFORE_OVERWRITE")
+
+	var store := SaveStore.new(path)
+	var data := store.default_data()
+	data["memory_points"] = 21
+	var ok := store.save(data)
+
+	check.call(ok, "save() succeeds when overwriting a pre-existing target")
+	check.call(FileAccess.file_exists(path), "the target path exists after save() overwrites it")
+	var reloaded := store.load()
+	check.call(int(reloaded.get("memory_points", -1)) == 21, "the overwritten target holds the fresh payload")
+
+	var removed_target := false
+	for op in store._op_log:
+		if String(op).begins_with("remove:") and String(op).find(path) != -1:
+			removed_target = true
+	check.call(not removed_target, "save()'s fs-operation log never records a remove() of the target path — the overwrite goes through rename() alone")
+
+	_cleanup(path)
+
+
+## ★ Review fix #2: if the tmp write itself reports an I/O error, save()
+## must discard the tmp file and refuse to rename it onto the real path.
+## GDScript's FileAccess has no clean way to force a genuine disk error in
+## a headless test, so this drives the check through the test-only
+## `_debug_force_write_error` seam (see save_store.gd's header comment on
+## it) — the assertions below are exactly what a mutation deleting the
+## `if write_err != OK: ...` block would turn red on.
+func _test_save_aborts_on_write_error_without_renaming(check: Callable) -> void:
+	var path := _make_path()
+	_cleanup(path)
+	_write_raw(path, "ORIGINAL_UNTOUCHED_CONTENT")
+
+	var store := SaveStore.new(path)
+	store._debug_force_write_error = true
+	var data := store.default_data()
+	data["memory_points"] = 99
+	var ok := store.save(data)
+
+	check.call(not ok, "save() returns false when the tmp write reports an I/O error")
+	check.call(not FileAccess.file_exists(path + ".tmp"), "save() discards the tmp file after a write error instead of leaving it behind")
+	check.call(_read_raw(path) == "ORIGINAL_UNTOUCHED_CONTENT", "save() never renames onto the target after a write error — the original content is untouched")
+
+	var renamed := false
+	for op in store._op_log:
+		if String(op).begins_with("rename:"):
+			renamed = true
+	check.call(not renamed, "save()'s fs-operation log never records a rename() after a write error")
+
+	_cleanup(path)
+
+
 # ---------------------------------------------------------------------------
 # reset()
 # ---------------------------------------------------------------------------
@@ -294,5 +499,17 @@ func _test_reset_removes_save_file(check: Callable) -> void:
 
 	store.reset()
 	check.call(not FileAccess.file_exists(path), "reset() removes the save file")
+
+	_cleanup(path)
+
+
+func _test_reset_removes_corrupt_sibling(check: Callable) -> void:
+	var path := _make_path()
+	_cleanup(path)
+	_write_raw(path + ".corrupt", "STALE_CORRUPT_SIBLING")
+	var store := SaveStore.new(path)
+
+	store.reset()
+	check.call(not FileAccess.file_exists(path + ".corrupt"), "reset() also removes a '.corrupt' sibling, not just the live save file")
 
 	_cleanup(path)

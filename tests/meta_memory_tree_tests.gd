@@ -37,6 +37,12 @@ func run(check: Callable) -> void:
 	_test_validate_rejects_requires_target_missing(check)
 	_test_validate_rejects_op_outside_whitelist(check)
 	_test_validate_rejects_cycle(check)
+	_test_validate_rejects_cost_zero(check)
+	_test_validate_rejects_cost_negative(check)
+	_test_validate_rejects_missing_name_key(check)
+	_test_validate_rejects_missing_desc_key(check)
+	_test_validate_rejects_duplicate_id(check)
+	_test_validate_rejects_infinite_value(check)
 
 
 func _fresh_save() -> Dictionary:
@@ -279,5 +285,147 @@ func _test_validate_rejects_cycle(check: Callable) -> void:
 		if String(e).find("cycle") != -1:
 			found = true
 	check.call(found, "validate() flags a cycle in the requires graph")
+
+	tree.reload()
+
+
+func _test_validate_rejects_cost_zero(check: Callable) -> void:
+	var tree := MemoryTree.new()
+	tree.validate()
+	tree._nodes["fixture_cost_zero"] = {
+		"id": "fixture_cost_zero",
+		"name_key": "skill_tree.body_1.name",
+		"desc_key": "skill_tree.body_1.desc",
+		"cost": 0,
+		"requires": [],
+		"effect": {"op": "max_hp", "value": 1},
+	}
+	tree._node_order.append("fixture_cost_zero")
+
+	var errors := tree.validate()
+	var found := false
+	for e in errors:
+		if String(e).find("cost must be an integer > 0") != -1:
+			found = true
+	check.call(found, "validate() flags a node with cost == 0")
+
+	tree.reload()
+
+
+func _test_validate_rejects_cost_negative(check: Callable) -> void:
+	var tree := MemoryTree.new()
+	tree.validate()
+	tree._nodes["fixture_cost_negative"] = {
+		"id": "fixture_cost_negative",
+		"name_key": "skill_tree.body_1.name",
+		"desc_key": "skill_tree.body_1.desc",
+		"cost": -5,
+		"requires": [],
+		"effect": {"op": "max_hp", "value": 1},
+	}
+	tree._node_order.append("fixture_cost_negative")
+
+	var errors := tree.validate()
+	var found := false
+	for e in errors:
+		if String(e).find("cost must be an integer > 0") != -1:
+			found = true
+	check.call(found, "validate() flags a node with a negative cost")
+
+	tree.reload()
+
+
+func _test_validate_rejects_missing_name_key(check: Callable) -> void:
+	var tree := MemoryTree.new()
+	tree.validate()
+	tree._nodes["fixture_no_name_key"] = {
+		"id": "fixture_no_name_key",
+		"desc_key": "skill_tree.body_1.desc",
+		"cost": 5,
+		"requires": [],
+		"effect": {"op": "max_hp", "value": 1},
+	}
+	tree._node_order.append("fixture_no_name_key")
+
+	var errors := tree.validate()
+	var found := false
+	for e in errors:
+		if String(e).find("fixture_no_name_key") != -1 and String(e).find("missing name_key") != -1:
+			found = true
+	check.call(found, "validate() flags a node missing name_key")
+
+	tree.reload()
+
+
+func _test_validate_rejects_missing_desc_key(check: Callable) -> void:
+	var tree := MemoryTree.new()
+	tree.validate()
+	tree._nodes["fixture_no_desc_key"] = {
+		"id": "fixture_no_desc_key",
+		"name_key": "skill_tree.body_1.name",
+		"cost": 5,
+		"requires": [],
+		"effect": {"op": "max_hp", "value": 1},
+	}
+	tree._node_order.append("fixture_no_desc_key")
+
+	var errors := tree.validate()
+	var found := false
+	for e in errors:
+		if String(e).find("fixture_no_desc_key") != -1 and String(e).find("missing desc_key") != -1:
+			found = true
+	check.call(found, "validate() flags a node missing desc_key")
+
+	tree.reload()
+
+
+## Unlike the other schema-error fixtures above (which mutate the live
+## default-path instance's already-loaded dictionaries), duplicate-id
+## detection happens INSIDE _load() itself — so this drives it through a
+## real temporary skill_tree.json with two entries sharing an id, pointed
+## at via the constructor's injectable path, exercising the actual
+## production dedup-and-log code path (see MemoryTree._load()).
+func _test_validate_rejects_duplicate_id(check: Callable) -> void:
+	var path := "user://test_skilltree_dup_%d.json" % Time.get_ticks_usec()
+	var content := JSON.stringify([
+		{"id": "dup", "name_key": "skill_tree.body_1.name", "desc_key": "skill_tree.body_1.desc", "cost": 5, "requires": [], "effect": {"op": "max_hp", "value": 1}},
+		{"id": "dup", "name_key": "skill_tree.body_1.name", "desc_key": "skill_tree.body_1.desc", "cost": 5, "requires": [], "effect": {"op": "max_hp", "value": 1}},
+	])
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	f.store_string(content)
+	f.close()
+
+	var tree := MemoryTree.new(path)
+	var errors := tree.validate()
+	var found := false
+	for e in errors:
+		if String(e).find("duplicate id 'dup'") != -1:
+			found = true
+	check.call(found, "validate() flags a duplicate node id across two entries in skill_tree.json")
+
+	var dir := DirAccess.open("user://")
+	if dir and dir.file_exists(path):
+		dir.remove(path)
+
+
+func _test_validate_rejects_infinite_value(check: Callable) -> void:
+	var tree := MemoryTree.new()
+	tree.validate()
+	tree._nodes["fixture_infinite_value"] = {
+		"id": "fixture_infinite_value",
+		"name_key": "skill_tree.body_1.name",
+		"desc_key": "skill_tree.body_1.desc",
+		"cost": 5,
+		"requires": [],
+		"effect": {"op": "max_hp", "value": 1.0 / 0.0},
+	}
+	tree._node_order.append("fixture_infinite_value")
+
+	var errors := tree.validate()
+	var found := false
+	for e in errors:
+		if String(e).find("effect.value must be an integer") != -1:
+			found = true
+	check.call(found, "validate() flags an effect.value of inf (is_finite() guard)")
 
 	tree.reload()

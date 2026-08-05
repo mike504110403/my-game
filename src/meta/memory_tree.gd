@@ -291,5 +291,5 @@ static func _is_int_value(v: Variant) -> bool:
 	if v is int:
 		return true
 	if v is float:
-		return floor(v) == v
+		return is_finite(v) and floor(v) == v
 	return false
