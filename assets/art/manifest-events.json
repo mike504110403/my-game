@@ -1,0 +1,133 @@
+{
+ "defaults": {
+  "style_suffix": "Antique woodcut etching illustration, 1920s occult book plate style, exactly matching the art style of the reference image. Monochrome black ink on aged dark parchment, bold rough hatching lines, high contrast, single blood-red accent color. No text, no border, no watermark. Lovecraftian dread atmosphere.",
+  "reference_image": "style-anchor.png"
+ },
+ "images": [
+  {
+   "id": "ev_dock",
+   "prompt": "A fog-choked ferry pier at dawn, a single lantern, seven missing-person notices nailed to a plank wall, blood-red accent on the seventh notice's seal.",
+   "out": "out/ev_dock.png"
+  },
+  {
+   "id": "ev_inn",
+   "prompt": "A dim inn counter, the keeper polishing a glass mid-pause, a key wall behind him with one empty hook, blood-red accent in the lamp's flame.",
+   "out": "out/ev_inn.png"
+  },
+  {
+   "id": "ev_streets",
+   "prompt": "A fog-bound village street, passers-by as silhouettes curving away from the viewer, one chandlery window glowing, blood-red accent in the window light.",
+   "out": "out/ev_streets.png"
+  },
+  {
+   "id": "ev_chandlery",
+   "prompt": "A cramped chandlery interior, shelves pressing in, a yellowed ferry timetable under counter glass with one column scratched out, blood-red accent on the scratch marks.",
+   "out": "out/ev_chandlery.png"
+  },
+  {
+   "id": "ev_room7",
+   "prompt": "An unnaturally tidy inn room, a half diary protruding from beneath the pillow, blood-red accent on the diary's ribbon marker.",
+   "out": "out/ev_room7.png"
+  },
+  {
+   "id": "ev_church",
+   "prompt": "A ruined stone church on a rise, half its tower collapsed, white salt seeping from under its door, blood-red accent in a high broken window.",
+   "out": "out/ev_church.png"
+  },
+  {
+   "id": "ev_crypt",
+   "prompt": "A crypt floor with nested rings of salt around a person-sized empty centre, candle wax heaped like little graves, blood-red accent on one guttering flame.",
+   "out": "out/ev_crypt.png"
+  },
+  {
+   "id": "ev_graveyard",
+   "prompt": "Tilted headstones and one fresh unmarked grave, a woman's wristwatch half-buried in turned soil, blood-red accent on the watch face.",
+   "out": "out/ev_graveyard.png"
+  },
+  {
+   "id": "ev_tidal_stairs",
+   "prompt": "A black stone stair revealed by the ebb tide running down into the sea, carvings worn round, blood-red accent glowing in one carving.",
+   "out": "out/ev_tidal_stairs.png"
+  },
+  {
+   "id": "ev_wreck",
+   "prompt": "A small fishing boat wedged in a reef crevice, armoured completely in barnacles, three letters left on the nameplate, blood-red accent on the letters.",
+   "out": "out/ev_wreck.png"
+  },
+  {
+   "id": "ev_watcher",
+   "prompt": "A humanoid figure standing upright in the sea between waves, round unblinking eye, fog as a curtain, blood-red accent in the eye.",
+   "out": "out/ev_watcher.png"
+  },
+  {
+   "id": "ev_witch",
+   "prompt": "A crooked house below the tideline, walls crusted with salt crystals arranged into unreadable script, a hag tapping her temple, blood-red accent in her one open eye.",
+   "out": "out/ev_witch.png"
+  },
+  {
+   "id": "ev_barkeep",
+   "prompt": "A closing tavern, one last drunk staring into his glass, chairs upturned on tables, blood-red accent in the dregs of the glass.",
+   "out": "out/ev_barkeep.png"
+  },
+  {
+   "id": "ev_followed",
+   "prompt": "A foggy street at night, three equidistant silhouettes behind the viewer, streetlamps going dark one by one, blood-red accent in the last lit lamp.",
+   "out": "out/ev_followed.png"
+  },
+  {
+   "id": "ev_procession",
+   "prompt": "Lantern-bearing townsfolk filing toward a pier in perfect step, the same song spilling from every window, blood-red accent on the lead lantern.",
+   "out": "out/ev_procession.png"
+  },
+  {
+   "id": "ev_tide_trap",
+   "prompt": "Sea flooding back around a black stair from both sides, the standing point shrinking to an island, glowing carvings queueing beneath the surface, blood-red accent underwater.",
+   "out": "out/ev_tide_trap.png"
+  },
+  {
+   "id": "ev_mob",
+   "prompt": "Townsfolk forming a half-circle outside a shop door, every face wearing the identical smile at the identical angle, blood-red accent on the shopkeeper's brooch.",
+   "out": "out/ev_mob.png"
+  },
+  {
+   "id": "ev_shore_night",
+   "prompt": "A night shoreline with the sea withdrawn impossibly far, firelight and small figures in a distant sea-cave mouth, blood-red accent in the cave fire.",
+   "out": "out/ev_shore_night.png"
+  },
+  {
+   "id": "ev_sea_cave",
+   "prompt": "Inside a sea cave ringed with torches, a congregation kneeling like a tide line, a white-robed figure standing unbound on an altar, blood-red accent on the altar cloth.",
+   "out": "out/ev_sea_cave.png"
+  },
+  {
+   "id": "ev_rite",
+   "prompt": "A priest raising a mirror above an altar, the white-robed figure gazing calmly into it, the congregation frozen, blood-red accent reflected in the mirror.",
+   "out": "out/ev_rite.png"
+  },
+  {
+   "id": "ev_dawn_ferry",
+   "prompt": "A morning pier with the ferry docked, fog one shade thinner, a figure following half a step behind the viewer, blood-red accent on the ferry's lamp.",
+   "out": "out/ev_dawn_ferry.png"
+  },
+  {
+   "id": "ev_madness_onset",
+   "prompt": "A human eye in extreme close-up with fog curling inward into the pupil, a street scene refocusing within the iris, blood-red accent as a pinpoint in the pupil.",
+   "out": "out/ev_madness_onset.png"
+  },
+  {
+   "id": "ev_mad_streets",
+   "prompt": "A village street in double exposure, human figures overlapped with their true forms layered beneath, the third layer bowing politely, blood-red accent on the deepest layer's eye.",
+   "out": "out/ev_mad_streets.png"
+  },
+  {
+   "id": "ev_mad_priest",
+   "prompt": "A priest standing beside a tall mirror that reflects no one — only the deep sea standing upright inside the frame, the priest bowing to the viewer, blood-red accent deep in the mirrored water.",
+   "out": "out/ev_mad_priest.png"
+  },
+  {
+   "id": "ev_mad_notices",
+   "prompt": "A figure at the notice wall pasting up an eighth missing-person notice, turning to offer the paste bucket to the viewer, blood-red accent on the fresh notice's photograph.",
+   "out": "out/ev_mad_notices.png"
+  }
+ ]
+}
