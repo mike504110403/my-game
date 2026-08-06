@@ -418,7 +418,7 @@
           "san_max": 20
         },
         "effects": {
-          "set_flag": "witch_feared",
+          "set_flag": "witch_truth",
           "goto": "ev_church"
         }
       },
@@ -728,7 +728,7 @@
         },
         "effects": {
           "san": -15,
-          "set_flag": "spoke_blasphemy",
+          "set_flag": "reached_her",
           "goto": "ev_dawn_ferry"
         }
       },
