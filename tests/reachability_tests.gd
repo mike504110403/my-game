@@ -120,6 +120,66 @@ const MADNESS_WALKTHROUGH: Array = [
 	["ev_mad_priest", "bow_in_return"],
 ]
 
+## P3 content review fix round F1 (D1, MAJOR): the reachability rewrite that
+## replaced the P1 placeholder chain's exhaustive BFS (see header) dropped
+## the old version's direct 'ev_madness_onset' reachability assertion, and
+## both scripted walkthroughs above reach their endings via a DECLARED
+## "ending" transition, not the forced one — CLAUDE.md's headline SAN-zero-
+## forces-madness rule (and the whole 3-event madness line: ev_madness_onset/
+## ev_mad_streets/ev_mad_priest/ev_mad_notices, each with in-degree 0 from
+## normal content and reachable ONLY via this one forced edge) therefore had
+## zero coverage against real P3 content — a shape guard that looked
+## complete but tested nothing load-bearing about the mechanic it exists to
+## guard.
+##
+## Route hand-verified independently (an offline Python mirror of this exact
+## algorithm/state key/settlement rules — same technique used throughout
+## this file — before transcribing into GDScript) against the reviewer's own
+## independently-derived route; both agree on every SAN value and the exact
+## step where the forced transition fires:
+##   dock.follow_paste(-3=47) -> streets.stop_passerby(-2=45) ->
+##   followed.turn_and_face(-7=38) -> inn.press_pause(-3=35, san_min:30 OK
+##   at san 38) -> room7.read_all(-8=27) -> streets.stop_passerby(-2=25) ->
+##   followed.turn_and_face(-7=18) -> inn.go_upstairs(+0=18, press_pause's
+##   san_min:30 no longer satisfiable here — go_upstairs is its unconditional
+##   sibling, same add_item:brass_key effect) -> room7.read_all(-8=10) ->
+##   streets.stop_passerby(-2=8) -> followed.turn_and_face(-7=1) ->
+##   inn.go_upstairs(+0=1) -> room7.read_all(-8 would give -7, clamps to 0)
+##   -- SAN hits exactly 0 on this 13th choice, forcing madness_onset over
+##   read_all's own declared goto (ev_streets) -- -> madness_onset.
+##   walk_back_eyes_open -> mad_streets.go_read_notices ->
+##   mad_notices.take_bucket -> ending "ending_madness". HP is untouched by
+##   every choice on this route (stays 70 throughout), so forced_death can
+##   never preempt forced_madness here — the priority-tiebreak scenario is
+##   already covered by event_state_tests.gd's unit tests; this route's job
+##   is proving the forced-madness EDGE itself is reachable in the real
+##   25-event graph, not re-testing the tiebreak.
+const MADNESS_FORCED_WALKTHROUGH: Array = [
+	["ev_dock", "follow_paste"],
+	["ev_streets", "stop_passerby"],
+	["ev_followed", "turn_and_face"],
+	["ev_inn", "press_pause"],
+	["ev_room7", "read_all"],
+	["ev_streets", "stop_passerby"],
+	["ev_followed", "turn_and_face"],
+	["ev_inn", "go_upstairs"],
+	["ev_room7", "read_all"],
+	["ev_streets", "stop_passerby"],
+	["ev_followed", "turn_and_face"],
+	["ev_inn", "go_upstairs"],
+	["ev_room7", "read_all"],
+	["ev_madness_onset", "walk_back_eyes_open"],
+	["ev_mad_streets", "go_read_notices"],
+	["ev_mad_notices", "take_bucket"],
+]
+
+## Step 13 (ev_room7.read_all, the third and final read_all on the route
+## above) is where SAN clamps to 0 and the forced-madness transition fires —
+## see MADNESS_FORCED_WALKTHROUGH's doc comment for the full SAN trace.
+const MADNESS_FORCED_MID_CHECKS: Array = [
+	{"step": 13, "expected_transition": "forced_madness", "expected_event_id": "ev_madness_onset"},
+]
+
 const ART_DIR := "res://assets/art/events/"
 
 
@@ -145,6 +205,7 @@ func run(check: Callable) -> void:
 
 	_run_walkthrough(check, "ending_death", DEATH_WALKTHROUGH, "forced_death")
 	_run_walkthrough(check, "ending_madness", MADNESS_WALKTHROUGH, "ending")
+	_run_walkthrough(check, "ending_madness", MADNESS_FORCED_WALKTHROUGH, "ending", MADNESS_FORCED_MID_CHECKS)
 
 	_check_art_assets(check)
 
@@ -168,7 +229,16 @@ func _choice_index(event: Dictionary, choice_id: String) -> int:
 ## would fail loudly here rather than silently choosing the wrong index)
 ## and that the target choice is enabled. Asserts the run ends at
 ## `expected_ending` via `expected_transition` ("forced_death"/"ending").
-func _run_walkthrough(check: Callable, expected_ending: String, steps: Array, expected_transition: String) -> void:
+##
+## `mid_checks` (P3 content fix round F1): optional Array of Dictionaries
+## {"step": int (1-based index into `steps`), "expected_transition": String,
+## "expected_event_id": String (optional)} asserting the applied.transition
+## (and, if given, the resulting current_event().id) immediately after that
+## specific step — for routes where a MID-route transition matters and isn't
+## already covered by the final-step check below, e.g. proving a forced
+## transition fires partway through a longer route rather than just at the
+## end (see MADNESS_FORCED_WALKTHROUGH's step 13).
+func _run_walkthrough(check: Callable, expected_ending: String, steps: Array, expected_transition: String, mid_checks: Array = []) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 1
 	var state := EventState.new()
@@ -176,7 +246,8 @@ func _run_walkthrough(check: Callable, expected_ending: String, steps: Array, ex
 	check.call(setup_errors.is_empty(), "walkthrough (%s) setup: default setup_run() succeeds (got errors: %s)" % [expected_ending, str(setup_errors)])
 
 	var last_result: Dictionary = {}
-	for step in steps:
+	for i in range(steps.size()):
+		var step: Array = steps[i]
 		var expected_event_id: String = step[0]
 		var choice_id: String = step[1]
 
@@ -201,6 +272,18 @@ func _run_walkthrough(check: Callable, expected_ending: String, steps: Array, ex
 			check.call(false, "walkthrough (%s): choose() on '%s.%s' was rejected (reason: %s)" % [expected_ending, expected_event_id, choice_id, String(last_result.get("reason", ""))])
 			return
 
+		for mid in mid_checks:
+			var mid_dict: Dictionary = mid
+			if int(mid_dict.get("step", -1)) != i + 1:
+				continue
+			var mid_transition := String(last_result.get("applied", {}).get("transition", ""))
+			var expected_mid_transition := String(mid_dict.get("expected_transition", ""))
+			check.call(mid_transition == expected_mid_transition, "walkthrough (%s): step %d's (%s.%s) applied.transition is '%s' (got '%s')" % [expected_ending, i + 1, expected_event_id, choice_id, expected_mid_transition, mid_transition])
+			if mid_dict.has("expected_event_id"):
+				var mid_event_id := String(state.current_event().get("id", ""))
+				var expected_mid_event_id := String(mid_dict["expected_event_id"])
+				check.call(mid_event_id == expected_mid_event_id, "walkthrough (%s): after step %d, current_event().id is '%s' (got '%s')" % [expected_ending, i + 1, expected_mid_event_id, mid_event_id])
+
 	check.call(state.outcome() == expected_ending, "walkthrough (%s): scripted route reaches outcome() == '%s' (got '%s')" % [expected_ending, expected_ending, state.outcome()])
 	var actual_transition := String(last_result.get("applied", {}).get("transition", ""))
 	check.call(actual_transition == expected_transition, "walkthrough (%s): final step's applied.transition is '%s' (got '%s')" % [expected_ending, expected_transition, actual_transition])
@@ -218,8 +301,11 @@ func _check_art_assets(check: Callable) -> void:
 	if db == null:
 		check.call(false, "reachability: EventDB autoload not found for the art-asset existence check")
 		return
+	# all_events().size() == 25 is already asserted by run_tests.gd's own
+	# _test_all_events_composition() — not duplicated here (see P3 content
+	# fix round F5); this function only needs the count as a loop-completion
+	# anchor for the art check below (`checked == 25`).
 	var all_events: Array = db.all_events()
-	check.call(all_events.size() == 25, "reachability: all_events().size() == 25 (got %d)" % all_events.size())
 	var checked := 0
 	for event in all_events:
 		var art := String((event as Dictionary).get("art", ""))
@@ -247,9 +333,24 @@ func _clone(state: EventState) -> EventState:
 	clone._current_event_id = state._current_event_id
 	clone._outcome = state._outcome
 	clone._encounter_count = state._encounter_count
+	# P2b fields — this file's _explore() only ever starts from a no-config
+	# setup_run() (both default to false/0, matching EventState.new()'s own
+	# declared defaults), so omitting these was a silent no-op today, not a
+	# live bug. Copied anyway to close the trap: _clone() forking a
+	# differently-configured state in the future (e.g. if a walkthrough ever
+	# reused this helper) would otherwise silently explore the wrong graph
+	# (insight_always's san_max-hiding lift, or foresight_charges' peek()
+	# budget, both dropped on every branch) with no error to catch it.
+	clone._insight_always = state._insight_always
+	clone._foresight_charges = state._foresight_charges
 	return clone
 
 
+## encounter_count is deliberately excluded from the key: it never affects
+## future gating/effects, so folding it in would make the memoization
+## useless (every state would look "new" forever along a looping choice).
+## Depth (steps taken to reach a state) is tracked separately in _explore()
+## precisely because it must NOT be part of identity here.
 func _state_key(state: EventState) -> String:
 	var items: Array = state._items.duplicate()
 	items.sort()
