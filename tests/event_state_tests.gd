@@ -151,7 +151,19 @@ func _install_fixtures(db) -> void:
 			{"id": "search", "text_key": "fx.choice.text", "effects": {"add_item": "fx_key", "set_flag": "fx_searched", "goto": "ev_fx_alley"}},
 		],
 	}
-	db._event_order.append("ev_fx_start")
+	# Prepended, not appended (same technique main_menu_open_apply_tests.gd's
+	# _install_fixtures() uses) — makes ev_fx_start EventDB.all_events()[0],
+	# so "no entry_event config defaults to the first loaded event" is a rule
+	# THIS file's own fixture graph proves, not something borrowed from
+	# whatever real content happens to load first. Review fix F1: the
+	# previous version computed the expected default-entry id via
+	# _db().all_events()[0] at assertion time too — the same formula the
+	# production code itself uses (event_state.gd's setup_run(), which reads
+	# all_events()[0] when entry_event is absent) — so a reversed-order
+	# mutation of all_events() was invisible to this file (both sides of the
+	# assertion flipped together) and only caught by content tests. Hardcoding
+	# "ev_fx_start" below restores this file's own coverage of that rule.
+	db._event_order.insert(0, "ev_fx_start")
 
 	db._events["ev_fx_alley"] = {
 		"id": "ev_fx_alley",
@@ -240,13 +252,14 @@ func _test_setup_defaults(check: Callable) -> void:
 	check.call(state.flags().is_empty(), "default flags() is empty")
 	check.call(state.outcome() == "", "default outcome() is empty (ongoing)")
 	check.call(state.encounter_count() == 0, "default encounter_count() is 0")
-	# Content-agnostic on purpose: the rule under test is "no entry_event
-	# config defaults to the first event EventDB.all_events() returns", not
-	# any specific placeholder/fixture id — computing the expectation from
-	# the live db proves the rule holds regardless of which content is
-	# loaded (including the acceptance-criterion-3 minimal-events.json swap).
-	var expected_first_id := String((_db().all_events()[0] as Dictionary).get("id", ""))
-	check.call(String(state.current_event().get("id", "")) == expected_first_id, "default entry event is the first event in EventDB.all_events() (id '%s')" % expected_first_id)
+	# Hardcoded to the fixture id (review fix F1) rather than computed via
+	# _db().all_events()[0] — _install_fixtures() prepends ev_fx_start to
+	# db._event_order so it IS all_events()[0] here, and asserting the same
+	# formula the production code (event_state.gd's setup_run()) uses to
+	# compute this value would make the assertion self-referential: a
+	# regression that reverses all_events()'s order would flip both sides of
+	# the check together and stay invisible to this file.
+	check.call(String(state.current_event().get("id", "")) == "ev_fx_start", "default entry event is the first event in EventDB.all_events() ('ev_fx_start')")
 
 
 func _test_setup_custom_config(check: Callable) -> void:
@@ -331,13 +344,11 @@ func _test_setup_reentry_fully_resets(check: Callable) -> void:
 	check.call(state.encounter_count() == 0, "setup_run() re-entry resets encounter_count() to 0")
 	check.call(state.outcome() == "", "setup_run() re-entry resets outcome() to empty")
 	check.call(state.hp() == 50, "setup_run() re-entry applies the new config's start_hp")
-	# The second setup_run() call above doesn't pass entry_event either, so
-	# per the same content-agnostic rule _test_setup_defaults() proves, it
-	# resets to whatever EventDB.all_events()[0] is — not necessarily
-	# ev_fx_start (which _install_fixtures() only appends, never makes
-	# first).
-	var expected_default_id := String((_db().all_events()[0] as Dictionary).get("id", ""))
-	check.call(String(state.current_event().get("id", "")) == expected_default_id, "setup_run() re-entry resets current event back to the default entry event ('%s')" % expected_default_id)
+	# Hardcoded (review fix F1, same rationale as _test_setup_defaults()
+	# above) — the second setup_run() call above doesn't pass entry_event
+	# either, so it resets to all_events()[0], which _install_fixtures()'s
+	# db._event_order.insert(0, "ev_fx_start") guarantees is "ev_fx_start".
+	check.call(String(state.current_event().get("id", "")) == "ev_fx_start", "setup_run() re-entry resets current event back to the default entry event ('ev_fx_start')")
 
 
 # ---------------------------------------------------------------------------

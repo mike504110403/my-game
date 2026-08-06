@@ -89,13 +89,19 @@ func _install_fixtures(db) -> void:
 	# id regardless of whether real content defines it, so this must be
 	# injected here too (proven by the acceptance-criterion-3 minimal-
 	# events.json swap, which doesn't define it) rather than relying on it
-	# happening to exist on disk.
-	if not db._events.has("ev_madness_onset"):
-		db._events["ev_madness_onset"] = {
-			"id": "ev_madness_onset",
-			"text_key": "fx.event.text",
-			"choices": [{"id": "succumb", "text_key": "fx.choice.text", "effects": {"ending": "ending_calm"}}],
-		}
+	# happening to exist on disk. Review fix F4: unconditional overwrite
+	# (same convention event_state_tests.gd's _install_fixtures() uses)
+	# rather than "if not already present" — the conditional version meant
+	# every test in this file ran against a DIFFERENT event body depending
+	# on whether real content or the minimal swap was loaded. Only the
+	# db._event_order append below stays guarded (avoids a duplicate order
+	# entry, not a behavior gate).
+	db._events["ev_madness_onset"] = {
+		"id": "ev_madness_onset",
+		"text_key": "fx.event.text",
+		"choices": [{"id": "succumb", "text_key": "fx.choice.text", "effects": {"ending": "ending_calm"}}],
+	}
+	if not db._event_order.has("ev_madness_onset"):
 		db._event_order.append("ev_madness_onset")
 
 
@@ -269,6 +275,12 @@ func _test_purchased_insight_always_node_lifts_san_max_gate(check: Callable) -> 
 	for i in range(ritual_choices.size()):
 		if String(ritual_choices[i].get("id", "")) == "insight":
 			insight_index = i
+	# Review fix F2: without this guard, a lookup failure (insight_index
+	# stays -1) would silently index ritual_choices[-1] — GDScript Array's
+	# negative-index wraparound resolves that to the LAST choice, which
+	# happens to still be a legal Dictionary, so the test would pass on
+	# whatever that choice's "visible" happens to be instead of failing loud.
+	check.call(insight_index != -1, "insight_always setup: found 'insight' among ev_fx_mmoa_ritual's choices")
 	check.call(bool((ritual_choices[insight_index] as Dictionary).get("visible", false)), "reinc_4 purchased (insight_always): 'insight' (san_max=20) stays visible at san=50")
 
 	EventState.active = null

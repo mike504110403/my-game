@@ -218,13 +218,21 @@ func _test_main_menu_start_survives_translation_only_errors(check: Callable) -> 
 	# instantiated main_menu.tscn calls the real _on_start_pressed(), which
 	# gates on the real global EventDB.validate_data(); that fails without
 	# this id regardless of whether real content defines it (proven by the
-	# acceptance-criterion-3 swap, which doesn't).
-	if not db._events.has("ev_madness_onset"):
-		db._events["ev_madness_onset"] = {
-			"id": "ev_madness_onset",
-			"text_key": "fx.event.text",
-			"choices": [{"id": "succumb", "text_key": "fx.choice.text", "effects": {"ending": "ending_calm"}}],
-		}
+	# acceptance-criterion-3 swap, which doesn't). Review fix F4:
+	# unconditional overwrite (same convention event_state_tests.gd's
+	# _install_fixtures() uses) rather than "if not already present" — the
+	# conditional version meant this test ran against a DIFFERENT event body
+	# depending on whether real content or the minimal swap was loaded,
+	# which is exactly the content-coupling this file exists to remove. Only
+	# the db._event_order append below stays guarded, since that guard's job
+	# is avoiding a duplicate entry in the order array, not gating whether
+	# the fixture applies.
+	db._events["ev_madness_onset"] = {
+		"id": "ev_madness_onset",
+		"text_key": "fx.event.text",
+		"choices": [{"id": "succumb", "text_key": "fx.choice.text", "effects": {"ending": "ending_calm"}}],
+	}
+	if not db._event_order.has("ev_madness_onset"):
 		db._event_order.append("ev_madness_onset")
 
 	check.call(db.validate_data().is_empty(), "translations-only setup: validate_data() stays clean")

@@ -75,7 +75,7 @@ func _root() -> Node:
 	return Engine.get_main_loop().root
 
 
-## Drives a fresh EventState to 'ending_calm' via ev_finale's 'accept'
+## Drives a fresh EventState to 'ending_calm' via ev_fx_finale's 'accept'
 ## choice (mirrors scene_smoke_tests.gd's own ending setup) with a known
 ## encounter_count of 1, so points_earned is deterministic: MemoryPoints.
 ## points_for_run(1, "ending_calm", "good") == 1 + 5 + 5 == 11.
