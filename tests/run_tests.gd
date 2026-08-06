@@ -239,7 +239,7 @@ func _test_get_ending_unknown_returns_empty() -> void:
 
 func _test_all_events_composition() -> void:
 	var events: Array = _event_db.all_events()
-	_check(events.size() == 5, "all_events().size() == 5 (got %d)" % events.size())
+	_check(events.size() == 25, "all_events().size() == 25 (got %d)" % events.size())
 	var ids: Array = []
 	for event in events:
 		ids.append(String(event.get("id", "")))
