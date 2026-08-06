@@ -1,87 +1,240 @@
 extends RefCounted
-## Exhaustive reachability guard for the P1 placeholder event chain
-## (data/events.json + data/endings.json), run from tests/run_tests.gd.
+## Reachability guard for the P3 C-line content (data/events.json + data/
+## endings.json — 25 events, 3 endings, see docs/story/c-line-script.md),
+## run from tests/run_tests.gd. Replaces the P1 placeholder-chain version of
+## this file (5 events, 6 reachable states) — see git history for that
+## version's technique writeup.
 ##
-## Technique (per the P1 fix-round review): a memoized exhaustive search
-## over EventState's own public seam — current_event() to enumerate enabled
-## choices, choose() to transition — starting from the DEFAULT entry (no
-## setup_run() config), the actual player-facing starting condition. Each
-## branch is forked via a field-level clone of EventState (GDScript has no
-## built-in deep-copy for custom RefCounted objects) instead of replaying
-## the whole path from scratch, which keeps the search fast: the state
-## space is small on purpose (hp/san are bounded ints, items/flags are tiny
-## finite sets, current_event_id is one of six ids), so this finishes in a
-## fraction of a second even though it is a full exhaustive search, not a
-## sampled one.
+## Why this is NOT a single exhaustive BFS over full concrete state anymore:
+## the P1 placeholder chain had ~6 reachable (event, hp, san, items, flags)
+## states total, so a plain memoized BFS over exact hp/san values and full
+## item/flag sets finished in "a fraction of a second" (see that version's
+## own header). The P3 content has 25 events, ~20 largely-independent
+## story flags, and several revisitable hub events (ev_church, ev_streets,
+## ev_tidal_stairs) — the same exact-state BFS technique was measured (via
+## an offline Python mirror of this exact algorithm, same state key, same
+## settlement rules) to need on the order of a quarter million distinct
+## states before it stumbles onto 'ending_death'/'ending_madness', even
+## though the graph-shortest routes to those endings are only 14 choices
+## long. hp/san combinatorics compounding with the flag/item powerset is
+## what balloons the reachable state count, not path length. Full
+## exhaustive coverage of that space is not worth paying for in a test that
+## runs on every `run_tests.gd` invocation.
 ##
-## Traversal is a true breadth-first search (a growing array read through an
-## advancing head index, rather than Array.pop_front()'s O(n) cost) — not
-## just "exhaustive" but specifically BFS, because the P1 fix-round review
-## also uses this file to guard the shortest path to 'ending_calm': a
-## review MAJOR found a 2-choice shortcut straight to ending_calm from the
-## default start (a resource-draining choice at ev_alley that declared
-## ending_calm as its normal transition — reachable in one hop from
-## ev_start, one from ev_alley). The fix relocated that choice to
-## ev_finale, three hops deep by construction (ev_start -> ev_alley ->
-## ev_ritual -> ev_finale is the shortest route through the graph), and
-## this file now asserts the shortest path to 'ending_calm' is >= 4 choices
-## so that shortcut can't quietly come back. BFS visits every state in
-## non-decreasing depth order, so the first time a given state (or a given
-## ending) is discovered is provably via a shortest path — a DFS/stack
-## traversal could discover a state via a longer path first and never
-## revisit it once memoized, silently under-reporting the shortest depth.
+## So this file uses two techniques instead, matching what each fact
+## actually needs:
+##  1. A capped exhaustive BFS (same clone/state-key idiom as before) for
+##     the facts that surface CHEAP in that same offline measurement —
+##     'ending_calm' shortest path (found at depth 8, ~1300 states) and at
+##     least one san_max ("insight") choice becoming visible (found at
+##     depth 7, ~2500 states). STATE_CAP is set an order of magnitude above
+##     what was actually needed, so this remains a real (if bounded)
+##     exhaustive search over that budget, not a heuristic.
+##  2. Two explicit scripted walkthroughs — the same pattern
+##     event_state_tests.gd already uses for
+##     _test_integration_walkthrough_death_ending /
+##     _test_integration_walkthrough_madness_ending — replaying a fixed,
+##     hand-verified choice sequence through the real EventState seam to
+##     prove 'ending_death' and 'ending_madness' are each reachable from
+##     the default start. Each sequence was derived from the same offline
+##     BFS mirror (so it is a real measured route, not guessed) and is
+##     replayed here through the production seam, so any drift in gating/
+##     effects/settlement order between the mirror and the real engine
+##     would turn these red.
 ##
-## This is a content-shape guard, not a rule-engine test: it guards exactly
-## the placeholder-content reachability claims the P1 fix brief requires —
-## that the default start can reach ev_madness_onset, that it can end at
-## 'ending_death', 'ending_madness', and 'ending_calm', that ev_ritual's 'insight'
-## choice can become visible (san <= its san_max) at some reachable state,
-## and that 'ending_calm' cannot be reached in fewer than 4 choices.
-## EventState's rule logic itself (gating, clamping, settlement order,
-## forced transitions) is unit-tested separately in event_state_tests.gd —
-## this file never duplicates that.
+## Also included: an art-asset existence guard (P3 acceptance criterion —
+## every event's "art" field must resolve to a real file under
+## assets/art/events/), since this is the file the P3 brief names as the
+## fallback home for that check if EventDB/event_db_tests carries no
+## equivalent.
 
 const EventState := preload("res://src/events/event_state.gd")
 
-## The shortest path to any ending must clear ev_start -> ev_alley ->
-## ev_ritual -> ev_finale (3 hops) plus the choice that actually declares
-## the ending (1 more) — see the header note above.
-const MIN_STEPS_TO_ENDING_CALM := 4
+## An order of magnitude above the ~2500 states actually needed to reach
+## MIN_STEPS_TO_ENDING_CALM and the first visible insight choice (measured
+## offline) — see header. Exceeding this cap during the capped BFS is
+## itself a test failure (see run()), not a silent partial result.
+const STATE_CAP := 25000
+
+## Measured shortest path (see header) from the default start (ev_dock,
+## HP70/SAN50, no items/flags) to 'ending_calm':
+##   ev_dock.take_notice -> ev_streets.enter_chandlery ->
+##   ev_chandlery.ask_scored_column -> ev_mob.shove_through ->
+##   ev_shore_night.main_mouth -> ev_sea_cave.kneel_among_them ->
+##   ev_rite.rush_altar -> ev_dawn_ferry.take_her_aboard
+## Satisfies the P3 transcription notes' "predict >= 6" — the v1.1 script
+## edit that gave ev_chandlery.c a shortcut into ev_mob (see docs/story/
+## c-line-script.md's transcription note 6) makes this shorter than a full
+## main-story walk, but still requires clearing Act 1 -> a crisis event ->
+## Act 3's cave/rite/ferry chain, so 8 remains a real structural minimum,
+## not a shortcut back to a single hub choice.
+const MIN_STEPS_TO_ENDING_CALM := 8
+
+## Hand-verified (via the offline BFS mirror, then replayed against the
+## real EventState seam) scripted route to 'ending_death': presses the
+## innkeeper twice (san_min:30 gate, satisfied both times) to rack up san
+## loss fast, loops the followed/inn/room7 crisis once, then funnels
+## through ev_chandlery's v1.1 ev_mob shortcut and the Act 3 chain to reach
+## ev_rite with san <= 10 (unlocking the 'watch_to_end' insight choice),
+## then takes the altar's empty place — hp:-999 clamps to 0 and the
+## engine's forced-death priority (EventState._resolve_transition(), hp<=0
+## checked before any declared transition) fires, overriding this choice's
+## own declared "ending" (added purely to satisfy schema — see the P3 brief
+## decision approving this fix and data/events.json's own comment).
+const DEATH_WALKTHROUGH: Array = [
+	["ev_dock", "head_to_inn"],
+	["ev_inn", "press_pause"],
+	["ev_room7", "read_all"],
+	["ev_streets", "stop_passerby"],
+	["ev_followed", "turn_and_face"],
+	["ev_inn", "press_pause"],
+	["ev_room7", "read_all"],
+	["ev_streets", "enter_chandlery"],
+	["ev_chandlery", "ask_scored_column"],
+	["ev_mob", "shove_through"],
+	["ev_shore_night", "main_mouth"],
+	["ev_sea_cave", "kneel_among_them"],
+	["ev_rite", "watch_to_end"],
+	["ev_mad_priest", "take_empty_place"],
+]
+
+## Same route as DEATH_WALKTHROUGH up to ev_rite (see above), diverging
+## only at the final choice: bowing back to the priest declares
+## 'ending_madness' outright (no forced transition involved here — hp/san
+## are both still above zero at this point), unlike the death route's
+## forced-transition override.
+const MADNESS_WALKTHROUGH: Array = [
+	["ev_dock", "head_to_inn"],
+	["ev_inn", "press_pause"],
+	["ev_room7", "read_all"],
+	["ev_streets", "stop_passerby"],
+	["ev_followed", "turn_and_face"],
+	["ev_inn", "press_pause"],
+	["ev_room7", "read_all"],
+	["ev_streets", "enter_chandlery"],
+	["ev_chandlery", "ask_scored_column"],
+	["ev_mob", "shove_through"],
+	["ev_shore_night", "main_mouth"],
+	["ev_sea_cave", "kneel_among_them"],
+	["ev_rite", "watch_to_end"],
+	["ev_mad_priest", "bow_in_return"],
+]
+
+const ART_DIR := "res://assets/art/events/"
 
 
 func run(check: Callable) -> void:
 	var result := _explore()
 	check.call(
-		result.get("reached_events", {}).has("ev_madness_onset"),
-		"reachability: default start (no config) can reach 'ev_madness_onset' (%d states explored)" % result.get("explored", 0)
-	)
-	check.call(
-		result.get("reached_endings", {}).has("ending_death"),
-		"reachability: default start (no config) can end the run at 'ending_death'"
-	)
-	check.call(
-		result.get("reached_endings", {}).has("ending_madness"),
-		"reachability: default start (no config) can end the run at 'ending_madness'"
+		not result.get("capped", true),
+		"reachability: capped BFS (budget %d states) finishes without hitting its cap while proving the facts below (states explored: %d)" % [STATE_CAP, result.get("explored", 0)]
 	)
 	check.call(
 		result.get("reached_endings", {}).has("ending_calm"),
-		"reachability: default start (no config) can end the run at 'ending_calm'"
+		"reachability: default start (ev_dock, HP70/SAN50) can end the run at 'ending_calm' within the capped BFS"
 	)
 	var ending_calm_depth: int = result.get("reached_endings", {}).get("ending_calm", -1)
 	check.call(
-		ending_calm_depth >= MIN_STEPS_TO_ENDING_CALM,
-		"reachability: shortest path to 'ending_calm' is >= %d choices (got %d) — guards against a resource-draining choice shortcutting straight to it" % [MIN_STEPS_TO_ENDING_CALM, ending_calm_depth]
+		ending_calm_depth == MIN_STEPS_TO_ENDING_CALM,
+		"reachability: shortest path to 'ending_calm' is exactly %d choices (got %d) — measured via an offline BFS mirror, pinned here so a content edit that shortens or lengthens it is caught" % [MIN_STEPS_TO_ENDING_CALM, ending_calm_depth]
 	)
 	check.call(
 		result.get("insight_visible", false),
-		"reachability: ev_ritual's 'insight' choice becomes visible (san <= san_max) at some reachable state"
+		"reachability: at least one san_max-gated ('insight') choice becomes visible at some state within the capped BFS"
 	)
 
+	_run_walkthrough(check, "ending_death", DEATH_WALKTHROUGH, "forced_death")
+	_run_walkthrough(check, "ending_madness", MADNESS_WALKTHROUGH, "ending")
 
-## Copies just the fields choose()/current_event() actually read — the
-## whole point of forking instead of replaying. _rng is shared by
-## reference on purpose: no P1 rule ever rolls dice (see event_state.gd's
-## header note), so its identity doesn't affect reachability.
+	_check_art_assets(check)
+
+
+# ---------------------------------------------------------------------------
+# Scripted walkthroughs (see header note 2)
+# ---------------------------------------------------------------------------
+
+func _choice_index(event: Dictionary, choice_id: String) -> int:
+	var choices: Array = event.get("choices", [])
+	for i in range(choices.size()):
+		if String(choices[i].get("id", "")) == choice_id:
+			return i
+	return -1
+
+
+## Replays `steps` (an Array of [expected_event_id, choice_id] pairs) from a
+## fresh default-start EventState through the real seam (current_event() ->
+## choose()), asserting at each hop that the run is actually at the
+## expected event (a content edit that reroutes any goto along this path
+## would fail loudly here rather than silently choosing the wrong index)
+## and that the target choice is enabled. Asserts the run ends at
+## `expected_ending` via `expected_transition` ("forced_death"/"ending").
+func _run_walkthrough(check: Callable, expected_ending: String, steps: Array, expected_transition: String) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 1
+	var state := EventState.new()
+	var setup_errors: Array = state.setup_run(rng)
+	check.call(setup_errors.is_empty(), "walkthrough (%s) setup: default setup_run() succeeds (got errors: %s)" % [expected_ending, str(setup_errors)])
+
+	var last_result: Dictionary = {}
+	for step in steps:
+		var expected_event_id: String = step[0]
+		var choice_id: String = step[1]
+
+		var event := state.current_event()
+		var actual_event_id := String(event.get("id", ""))
+		if actual_event_id != expected_event_id:
+			check.call(false, "walkthrough (%s): expected to be at '%s' but current_event() is '%s' — scripted route no longer matches the real graph" % [expected_ending, expected_event_id, actual_event_id])
+			return
+
+		var index := _choice_index(event, choice_id)
+		if index == -1:
+			check.call(false, "walkthrough (%s): event '%s' has no choice '%s' anymore" % [expected_ending, expected_event_id, choice_id])
+			return
+
+		var choice: Dictionary = (event.get("choices", []) as Array)[index]
+		if not bool(choice.get("enabled", false)):
+			check.call(false, "walkthrough (%s): choice '%s.%s' is not enabled at this point in the scripted route (locked_reason: %s)" % [expected_ending, expected_event_id, choice_id, String(choice.get("locked_reason", ""))])
+			return
+
+		last_result = state.choose(index)
+		if not bool(last_result.get("ok", false)):
+			check.call(false, "walkthrough (%s): choose() on '%s.%s' was rejected (reason: %s)" % [expected_ending, expected_event_id, choice_id, String(last_result.get("reason", ""))])
+			return
+
+	check.call(state.outcome() == expected_ending, "walkthrough (%s): scripted route reaches outcome() == '%s' (got '%s')" % [expected_ending, expected_ending, state.outcome()])
+	var actual_transition := String(last_result.get("applied", {}).get("transition", ""))
+	check.call(actual_transition == expected_transition, "walkthrough (%s): final step's applied.transition is '%s' (got '%s')" % [expected_ending, expected_transition, actual_transition])
+
+
+# ---------------------------------------------------------------------------
+# Art asset existence guard
+# ---------------------------------------------------------------------------
+
+func _check_art_assets(check: Callable) -> void:
+	# Untyped on purpose — see run_tests.gd's _event_db field comment and
+	# event_state_tests.gd's _test_gate_priority_order_... for why a static
+	# type can't be inferred for the EventDB singleton fetched this way.
+	var db = Engine.get_main_loop().root.get_node_or_null("EventDB")
+	if db == null:
+		check.call(false, "reachability: EventDB autoload not found for the art-asset existence check")
+		return
+	var all_events: Array = db.all_events()
+	check.call(all_events.size() == 25, "reachability: all_events().size() == 25 (got %d)" % all_events.size())
+	var checked := 0
+	for event in all_events:
+		var art := String((event as Dictionary).get("art", ""))
+		if art == "":
+			continue
+		checked += 1
+		var path := ART_DIR + art + ".png"
+		check.call(ResourceLoader.exists(path), "reachability: event '%s' art path resolves to a real resource (%s)" % [String((event as Dictionary).get("id", "")), path])
+	check.call(checked == 25, "reachability: all 25 events declare a non-empty art field (checked %d)" % checked)
+
+
+# ---------------------------------------------------------------------------
+# Capped exhaustive BFS (see header note 1)
+# ---------------------------------------------------------------------------
+
 func _clone(state: EventState) -> EventState:
 	var clone := EventState.new()
 	clone._rng = state._rng
@@ -97,11 +250,6 @@ func _clone(state: EventState) -> EventState:
 	return clone
 
 
-## encounter_count is deliberately excluded from the key: it never affects
-## future gating/effects, so folding it in would make the memoization
-## useless (every state would look "new" forever along a looping choice).
-## Depth (steps taken to reach a state) is tracked separately in _explore()
-## precisely because it must NOT be part of identity here.
 func _state_key(state: EventState) -> String:
 	var items: Array = state._items.duplicate()
 	items.sort()
@@ -120,22 +268,35 @@ func _explore() -> Dictionary:
 	var setup_errors: Array = start.setup_run(rng)
 	if not setup_errors.is_empty():
 		push_error("reachability: default setup_run() failed unexpectedly: %s" % str(setup_errors))
-		return {"explored": 0, "reached_events": {}, "reached_endings": {}, "insight_visible": false}
+		return {"explored": 0, "reached_endings": {}, "insight_visible": false, "capped": true}
 
-	var reached_events: Dictionary = {}
-	var reached_endings: Dictionary = {}  # ending id -> shortest depth (in choices) to reach it
+	var reached_endings: Dictionary = {}  # ending id -> shortest depth (in choices)
 	var insight_visible := false
 
-	# BFS via a growing array + advancing head index (never removing
-	# elements) instead of Array.pop_front(), which is O(n) per call in
-	# GDScript — see the header note on why this must be true BFS order.
 	var queue: Array = [start]
 	var start_key := _state_key(start)
 	var visited: Dictionary = {start_key: true}
 	var depths: Dictionary = {start_key: 0}
 	var head := 0
+	var capped := false
 
 	while head < queue.size():
+		# Early exit once both facts this bounded search exists to prove are
+		# established (see header note 1) — the reachable state space keeps
+		# growing combinatorially well past this point (offline measurement:
+		# a quarter million-plus states before 'ending_death'/'ending_madness'
+		# turn up, which this file deliberately does NOT wait for — see
+		# DEATH_WALKTHROUGH/MADNESS_WALKTHROUGH instead), so continuing to
+		# explore after these two are proven would only race the cap for no
+		# benefit. STATE_CAP stays meaningful as a genuine failure signal: if
+		# a future content edit makes either fact require more exploration
+		# than the budget allows, `capped` still comes back true.
+		if reached_endings.has("ending_calm") and insight_visible:
+			break
+		if visited.size() > STATE_CAP:
+			capped = true
+			break
+
 		var state: EventState = queue[head]
 		head += 1
 		var depth: int = depths[_state_key(state)]
@@ -146,13 +307,10 @@ func _explore() -> Dictionary:
 			continue
 
 		var event: Dictionary = state.current_event()
-		var event_id := String(event.get("id", ""))
-		reached_events[event_id] = true
-
 		var choices: Array = event.get("choices", [])
 		for i in range(choices.size()):
 			var choice: Dictionary = choices[i]
-			if event_id == "ev_ritual" and String(choice.get("id", "")) == "insight" and bool(choice.get("visible", false)):
+			if (choice.get("requires", {}) as Dictionary).has("san_max") and bool(choice.get("visible", false)):
 				insight_visible = true
 
 			if not bool(choice.get("enabled", false)):
@@ -172,7 +330,7 @@ func _explore() -> Dictionary:
 
 	return {
 		"explored": visited.size(),
-		"reached_events": reached_events,
 		"reached_endings": reached_endings,
 		"insight_visible": insight_visible,
+		"capped": capped,
 	}
