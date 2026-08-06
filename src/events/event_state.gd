@@ -16,11 +16,14 @@ class_name EventState
 ##   setup_run(rng, config={}) -> Array[String]   error list, empty == success
 ##   current_event() -> Dictionary                deep copy; {} once outcome() != ""
 ##   choose(choice_index) -> Dictionary            {ok, applied, outcome} / {ok:false, reason}
+##   peek(choice_index) -> Dictionary              {ok, summary} / {ok:false, reason} — P2b,
+##                                                 see that method's own doc comment
 ##   hp() / max_hp() / san() / max_san()
 ##   items() -> Array[String]                      copy
 ##   flags() -> Array[String]                       copy, one entry per set flag
 ##   outcome() -> String                           "" while ongoing, else the ending id reached
 ##   encounter_count() -> int
+##   foresight_charges() -> int                    P2b, remaining peek() budget for this run
 ##
 ## static var active: EventState — cross-scene handoff, same static-field
 ## idea the pre-pivot run state used (change_scene_to_file() has no built-in way to
@@ -55,6 +58,12 @@ const CONFIG_START_SAN := "start_san"
 const CONFIG_MAX_SAN := "max_san"
 const CONFIG_START_ITEMS := "start_items"
 const CONFIG_ENTRY_EVENT := "entry_event"
+## P2b additions (main_menu wires these from MemoryTree.aggregate_effects()/
+## HeirloomVault.aggregate_equipped() — see .claude/briefs/p2b-meta-wiring.md).
+## Neither changes existing gating/effects/forced-transition semantics for a
+## run that doesn't set them (both default to their "off" value below).
+const CONFIG_INSIGHT_ALWAYS := "insight_always"
+const CONFIG_FORESIGHT_CHARGES := "foresight_charges"
 const ALLOWED_CONFIG_KEYS: Array[String] = [
 	CONFIG_START_HP,
 	CONFIG_MAX_HP,
@@ -62,6 +71,8 @@ const ALLOWED_CONFIG_KEYS: Array[String] = [
 	CONFIG_MAX_SAN,
 	CONFIG_START_ITEMS,
 	CONFIG_ENTRY_EVENT,
+	CONFIG_INSIGHT_ALWAYS,
+	CONFIG_FORESIGHT_CHARGES,
 ]
 
 const DEFAULT_MAX_HP := 70
@@ -72,7 +83,7 @@ const DEFAULT_MAX_SAN := 50
 ## EventDB.REQUIRED_MADNESS_EVENT_ID / REQUIRED_DEATH_ENDING_ID), so by the
 ## time a validated dataset reaches this class both are guaranteed to exist.
 const MADNESS_ONSET_EVENT_ID := "ev_madness_onset"
-const DEATH_ENDING_ID := "death"
+const DEATH_ENDING_ID := "ending_death"
 const IN_MADNESS_FLAG := "in_madness"
 
 const TRANSITION_GOTO := "goto"
@@ -96,6 +107,8 @@ var _flags: Dictionary = {}
 var _current_event_id := ""
 var _outcome := ""
 var _encounter_count := 0
+var _insight_always := false
+var _foresight_charges := 0
 
 
 # ---------------------------------------------------------------------------
@@ -145,6 +158,8 @@ func setup_run(rng: RandomNumberGenerator, config: Dictionary = {}) -> Array[Str
 	_flags = {}
 	_encounter_count = 0
 	_outcome = ""
+	_insight_always = bool(config.get(CONFIG_INSIGHT_ALWAYS, false))
+	_foresight_charges = int(config.get(CONFIG_FORESIGHT_CHARGES, 0))
 
 	if config.has(CONFIG_ENTRY_EVENT):
 		_current_event_id = String(config.get(CONFIG_ENTRY_EVENT))
@@ -202,6 +217,14 @@ func _validate_config_values(config: Dictionary, errors: Array[String], all_even
 			if not found:
 				errors.append("setup_run() config: '%s' references unknown event id '%s'" % [CONFIG_ENTRY_EVENT, String(entry_event)])
 
+	if config.has(CONFIG_INSIGHT_ALWAYS) and not (config[CONFIG_INSIGHT_ALWAYS] is bool):
+		errors.append("setup_run() config: '%s' must be a bool (got %s)" % [CONFIG_INSIGHT_ALWAYS, str(config[CONFIG_INSIGHT_ALWAYS])])
+
+	if config.has(CONFIG_FORESIGHT_CHARGES):
+		var foresight_charges: Variant = config[CONFIG_FORESIGHT_CHARGES]
+		if not (foresight_charges is int) or int(foresight_charges) < 0:
+			errors.append("setup_run() config: '%s' must be an integer >= 0 (got %s)" % [CONFIG_FORESIGHT_CHARGES, str(foresight_charges)])
+
 
 ## Returns {} once the run has ended (outcome() != ""). Otherwise a deep
 ## copy of the current event with each choice augmented by visible/enabled/
@@ -245,6 +268,56 @@ func choose(choice_index: int) -> Dictionary:
 	return {"ok": true, "applied": applied, "outcome": _outcome}
 
 
+## P2b "predisive insight" — a bounded, non-mutating look at what
+## choice_index's effects WOULD do, without applying them: hp/san deltas,
+## item add/remove, whether it sets a flag, and which transition kind the
+## choice itself declares ("goto" or "ending") — deliberately never the
+## transition's TARGET id, since foresight is "a sense of the cost", not a
+## walkthrough. This also means a peek at a choice that declares "goto"
+## never reveals that a forced hp<=0/san<=0 transition would actually fire
+## instead (that's only resolved by really applying the effects in
+## choose()) — peek reports the choice's own declared shape, not a
+## simulation of _resolve_transition()'s runtime priority rules.
+##
+## Consumes exactly one of the run's foresight_charges on success. Every
+## rejection path (already ended, bad index, hidden/disabled choice, no
+## charges left) leaves state — including the charge count — completely
+## unchanged, mirroring choose()'s own "reject with state untouched"
+## discipline.
+func peek(choice_index: int) -> Dictionary:
+	if _outcome != "":
+		return {"ok": false, "reason": "already_ended"}
+
+	if _foresight_charges <= 0:
+		return {"ok": false, "reason": "no_charges"}
+
+	var event := _get_event_copy(_current_event_id)
+	if event.is_empty():
+		return {"ok": false, "reason": "no_current_event"}
+	_annotate_choices(event)
+
+	var choices: Array = event.get("choices", [])
+	if choice_index < 0 or choice_index >= choices.size():
+		return {"ok": false, "reason": "invalid_index"}
+
+	var choice: Dictionary = choices[choice_index]
+	if not bool(choice.get("enabled", false)):
+		return {"ok": false, "reason": "choice_unavailable"}
+
+	var effects: Dictionary = choice.get("effects", {})
+	var summary := {
+		"hp_delta": int(effects.get("hp", 0)),
+		"san_delta": int(effects.get("san", 0)),
+		"add_item": String(effects.get("add_item", "")),
+		"remove_item": String(effects.get("remove_item", "")),
+		"sets_flag": effects.has("set_flag"),
+		"transition_type": TRANSITION_GOTO if effects.has("goto") else TRANSITION_ENDING,
+	}
+
+	_foresight_charges -= 1
+	return {"ok": true, "summary": summary}
+
+
 func hp() -> int:
 	return _hp
 
@@ -280,6 +353,10 @@ func encounter_count() -> int:
 	return _encounter_count
 
 
+func foresight_charges() -> int:
+	return _foresight_charges
+
+
 # ---------------------------------------------------------------------------
 # Internal: gating
 # ---------------------------------------------------------------------------
@@ -308,7 +385,10 @@ func _evaluate_choice(choice: Dictionary) -> Dictionary:
 	var requires: Dictionary = choice.get("requires", {})
 
 	var visible := true
-	if requires.has("san_max") and _san > int(requires["san_max"]):
+	# P2b: insight_always (from a purchased MemoryTree node) only lifts the
+	# san_max gate's HIDING behavior — it does not touch enabled/
+	# locked_reason below, matching the brief's "只影響可見性，其餘語意不變".
+	if requires.has("san_max") and _san > int(requires["san_max"]) and not _insight_always:
 		visible = false
 
 	var enabled := visible

@@ -41,6 +41,12 @@ horizontal_alignment = 1
 autowrap_mode = 2
 text = ""
 
+[node name="SettlementLabel" type="Label" parent="Layout"]
+layout_mode = 2
+horizontal_alignment = 1
+autowrap_mode = 2
+text = ""
+
 [node name="BackButton" type="Button" parent="Layout"]
 layout_mode = 2
 text = ""

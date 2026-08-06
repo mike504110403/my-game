@@ -43,11 +43,26 @@ extends SceneTree
 ## prove it, since it always runs against the uncompiled project where
 ## strings.csv is present on disk.
 ##
+## P2b addendum: main_menu.gd's start gate grew from a single validate_data()
+## call to three (EventDB + MemoryTree + HeirloomVault), after this exact
+## BLOCKER class nearly recurred — the P2b brief originally claimed
+## MemoryTree/HeirloomVault's validate() had "no CSV dependency" safe enough
+## to gate on directly, which was wrong (both call through to
+## TranslationCheck.validate_keys(), which reads strings.csv same as
+## EventDB's old pre-fix validate() did). Caught before writing the gate,
+## not after — see the P2b completion report — and fixed by giving
+## MemoryTree/HeirloomVault the identical validate_data()/
+## validate_translations() split EventDB already had. This script asserts
+## all three modules' validate_data() against the real pack, not just
+## EventDB's, for the same reason assertion 1 below exists at all.
+##
 ## Asserts:
 ##   0. res://translations/strings.csv is NOT visible (the sanity sentinel
 ##      — if this fails, the whole run is void; see CRITICAL above).
 ##   1. EventDB.validate_data() is empty when run against the exported pack
 ##      (this is exactly what main_menu.gd's start-gate calls).
+##   1b. MemoryTree.validate_data() is empty against the exported pack.
+##   1c. HeirloomVault.validate_data() is empty against the exported pack.
 ##   2. res://translations/strings.en.translation still resolves from the
 ##      pack (confirms the compiled translation output did make it into
 ##      the export even though strings.csv itself didn't).
@@ -79,6 +94,21 @@ func _initialize() -> void:
 	var data_errors: Array = event_db.validate_data()
 	if not data_errors.is_empty():
 		failures.append("EventDB.validate_data() returned %d error(s) against the exported pack: %s" % [data_errors.size(), str(data_errors)])
+
+	# Untyped on purpose, same reason as event_db above — neither is an
+	# autoload, but both are still fetched via load() from a non-main-scene
+	# entry script, so a static type can't be inferred here either.
+	var memory_tree_script = load("res://src/meta/memory_tree.gd")
+	var memory_tree = memory_tree_script.new()
+	var tree_errors: Array = memory_tree.validate_data()
+	if not tree_errors.is_empty():
+		failures.append("MemoryTree.validate_data() returned %d error(s) against the exported pack: %s" % [tree_errors.size(), str(tree_errors)])
+
+	var heirloom_vault_script = load("res://src/meta/heirloom_vault.gd")
+	var heirloom_vault = heirloom_vault_script.new()
+	var vault_errors: Array = heirloom_vault.validate_data()
+	if not vault_errors.is_empty():
+		failures.append("HeirloomVault.validate_data() returned %d error(s) against the exported pack: %s" % [vault_errors.size(), str(vault_errors)])
 
 	if not ResourceLoader.exists("res://translations/strings.en.translation"):
 		failures.append("res://translations/strings.en.translation does not resolve from the exported pack")

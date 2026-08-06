@@ -31,6 +31,11 @@ func run(check: Callable) -> void:
 	_test_load_unrecognized_version_falls_back_and_quarantines(check)
 	_test_corrupt_quarantine_keeps_first_sample(check)
 
+	_test_load_repairs_equipped_entry_not_in_heirlooms(check)
+	_test_load_repairs_duplicate_equipped_entries(check)
+	_test_load_repair_does_not_touch_disk(check)
+	_test_load_repair_does_not_mask_structural_violation(check)
+
 	_test_save_rejects_negative_memory_points(check)
 	_test_save_rejects_purchased_non_dict(check)
 	_test_save_rejects_purchased_non_bool_value(check)
@@ -215,6 +220,119 @@ func _test_corrupt_quarantine_keeps_first_sample(check: Callable) -> void:
 	check.call(data == store.default_data(), "load() still falls back to default_data() when a '.corrupt' sample already exists")
 	check.call(_read_raw(path + ".corrupt") == first_sample, "an existing '.corrupt' quarantine file is not overwritten by a newer corruption")
 	check.call(not FileAccess.file_exists(path), "the live path is still cleared even when the new corruption isn't the one quarantined")
+
+	_cleanup(path)
+
+
+# ---------------------------------------------------------------------------
+# ★ load() repairable equipped violation (P2b debt #1)
+#
+# save()'s validate() gate still refuses to WRITE an equipped violation (see
+# the rejection matrix below and _test_save_rejects_equipped_not_subset_of_
+# heirlooms / _test_save_rejects_duplicate_equipped) — repair is a load()-
+# only fallback for a save file that already has one on disk (hand-edited,
+# or written by a since-fixed older build), so a player's memory_points/
+# purchased progress isn't nuked over a stale/dangling equipped entry.
+# Structural violations (wrong types, missing fields, unrecognized version,
+# etc.) are NOT repaired — those still fall through to full quarantine, same
+# as before this feature existed.
+# ---------------------------------------------------------------------------
+
+func _test_load_repairs_equipped_entry_not_in_heirlooms(check: Callable) -> void:
+	var path := _make_path()
+	_cleanup(path)
+	var raw := {
+		"version": 1,
+		"memory_points": 15,
+		"purchased": {"body_1": true},
+		"heirlooms": ["pallid_mask"],
+		"equipped": ["pallid_mask", "ghost_heirloom_no_longer_held"],
+		"runs_completed": 2,
+	}
+	_write_raw(path, JSON.stringify(raw))
+	var store := SaveStore.new(path)
+
+	var data := store.load()
+	check.call(int(data.get("memory_points", -1)) == 15, "load() repair: memory_points is preserved (15)")
+	check.call(bool((data.get("purchased", {}) as Dictionary).get("body_1", false)), "load() repair: purchased map is preserved")
+	check.call(int(data.get("runs_completed", -1)) == 2, "load() repair: runs_completed is preserved (2)")
+	check.call((data.get("heirlooms", []) as Array) == ["pallid_mask"], "load() repair: heirlooms is untouched")
+	check.call((data.get("equipped", []) as Array) == ["pallid_mask"], "load() repair: the dangling 'ghost_heirloom_no_longer_held' equipped entry is stripped, valid entries kept")
+	check.call(not FileAccess.file_exists(path + ".corrupt"), "load() repair: does NOT quarantine a repairable equipped violation")
+
+	_cleanup(path)
+
+
+func _test_load_repairs_duplicate_equipped_entries(check: Callable) -> void:
+	var path := _make_path()
+	_cleanup(path)
+	var raw := {
+		"version": 1,
+		"memory_points": 3,
+		"purchased": {},
+		"heirlooms": ["pallid_mask", "grave_frost"],
+		"equipped": ["pallid_mask", "pallid_mask", "grave_frost"],
+		"runs_completed": 0,
+	}
+	_write_raw(path, JSON.stringify(raw))
+	var store := SaveStore.new(path)
+
+	var data := store.load()
+	var equipped: Array = data.get("equipped", [])
+	check.call(equipped.size() == 2 and equipped.has("pallid_mask") and equipped.has("grave_frost"), "load() repair: duplicate equipped entries are deduped, unique legal entries kept (got %s)" % str(equipped))
+	check.call(int(data.get("memory_points", -1)) == 3, "load() repair: memory_points is preserved across a duplicate-equipped repair")
+
+	_cleanup(path)
+
+
+## The repair path must never touch the file on disk — it only affects what
+## load() returns in memory. A caller that wants the repaired shape
+## persisted must explicitly save() it (which re-validates and would now
+## pass, since the returned dict is already legal).
+func _test_load_repair_does_not_touch_disk(check: Callable) -> void:
+	var path := _make_path()
+	_cleanup(path)
+	var raw := {
+		"version": 1,
+		"memory_points": 7,
+		"purchased": {},
+		"heirlooms": ["pallid_mask"],
+		"equipped": ["pallid_mask", "dangling_id"],
+		"runs_completed": 0,
+	}
+	var raw_text := JSON.stringify(raw)
+	_write_raw(path, raw_text)
+	var store := SaveStore.new(path)
+
+	store.load()
+	check.call(FileAccess.file_exists(path), "load() repair: the original file is still present at its live path (not quarantined)")
+	check.call(_read_raw(path) == raw_text, "load() repair: the on-disk bytes are byte-for-byte untouched — repair is in-memory only")
+
+	_cleanup(path)
+
+
+## A structural violation (here: memory_points < 0, same rule save() itself
+## refuses to write) sitting alongside an otherwise-repairable equipped
+## violation must NOT be silently repaired away — the whole payload is still
+## corrupt and falls through to full quarantine, same as any other
+## structural failure.
+func _test_load_repair_does_not_mask_structural_violation(check: Callable) -> void:
+	var path := _make_path()
+	_cleanup(path)
+	var raw := {
+		"version": 1,
+		"memory_points": -5,
+		"purchased": {},
+		"heirlooms": ["pallid_mask"],
+		"equipped": ["pallid_mask", "dangling_id"],
+		"runs_completed": 0,
+	}
+	_write_raw(path, JSON.stringify(raw))
+	var store := SaveStore.new(path)
+
+	var data := store.load()
+	check.call(data == store.default_data(), "load() with a structural violation (negative memory_points) alongside a repairable equipped violation still falls back to default_data()")
+	check.call(FileAccess.file_exists(path + ".corrupt"), "load() with a structural violation still quarantines, even when an equipped-only fix would otherwise have been possible")
 
 	_cleanup(path)
 

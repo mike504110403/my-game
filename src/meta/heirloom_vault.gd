@@ -23,10 +23,23 @@ extends RefCounted
 ##   equip(id, save, slots) -> {ok, reason}                (mutates `save` on success)
 ##   unequip(id, save) -> {ok, reason}                     (mutates `save` on success)
 ##   aggregate_equipped(save) -> Dictionary
-##   validate() -> Array[String]                           (empty == data is legal)
+##   get_item(id) -> Dictionary                            (deep copy; {} if unknown)
+##   all_items() -> Array                                  (deep copies, file order)
+##   validate_data() -> Array[String]        (schema + structural only; safe
+##                                            against an exported build — see
+##                                            its own doc comment. This is
+##                                            what main_menu.gd's three-way
+##                                            start gate calls, P2b)
+##   validate_translations() -> Array[String] (dev-time only: strings.csv vs.
+##                                             compiled .translation)
+##   validate() -> Array[String]           (validate_data() + validate_translations();
+##                                          kept for tests/dev tooling that want
+##                                          "is everything legal" in one call)
 ##
 ## Self-contained on purpose (no EventDB dependency) — same discipline as
-## MemoryTree, see that file's header for the rationale.
+## MemoryTree, see that file's header for the rationale. TranslationCheck
+## (src/data/translation_check.gd) is the one shared exception, per P2b
+## debt #4.
 
 const DEFAULT_PATH := "res://data/heirlooms.json"
 
@@ -41,6 +54,30 @@ var _loaded := false
 
 func _init(path: String = DEFAULT_PATH) -> void:
 	_path = path
+
+
+## Returns `id`'s full item dict (deep copy; safe to mutate), or {} if `id`
+## isn't a known heirloom — same shape/contract as EventDB.get_event(). Added
+## in P2b for the UI seam (ending.gd's newly-granted-heirloom display,
+## scenes/meta.gd's vault listing) — P2a never needed to look up a single
+## item's display fields (name_key/desc_key) outside validate()'s own loop.
+func get_item(id: String) -> Dictionary:
+	_load()
+	var item: Dictionary = _items.get(id, {})
+	return item.duplicate(true)
+
+
+## Returns every heirloom (deep copies, file order; safe to mutate) — same
+## shape/contract as EventDB.all_events(). Added in P2b for scenes/meta.gd's
+## vault listing, which must show all 3 heirlooms (owned or not, per the
+## brief's "未獲得顯示剪影名「???」" rule) rather than just the ones a save
+## happens to hold.
+func all_items() -> Array:
+	_load()
+	var out: Array = []
+	for id in _item_order:
+		out.append((_items[id] as Dictionary).duplicate(true))
+	return out
 
 
 ## Grants every heirloom sourced from `ending_id` that `save` doesn't
@@ -136,9 +173,16 @@ func aggregate_equipped(save: Dictionary) -> Dictionary:
 	return out
 
 
-## Validates the loaded heirloom data. Includes any load-time errors.
-## Returns an array of human-readable error strings; empty == legal.
-func validate() -> Array:
+## Validates schema + structural rules only (id uniqueness/load errors,
+## effect whitelist, source_ending shape) — NEVER reads translations/
+## strings.csv, so this is safe to call against a real exported build. This
+## is what main_menu.gd's three-way start gate calls (see that scene's doc
+## comment) — mirrors EventDB.validate_data()'s exact split rationale, see
+## MemoryTree.validate_data()'s doc comment for the full explanation (this
+## module's split was added at the same time, for the same reason).
+## Includes any load-time errors. Returns an array of human-readable error
+## strings; empty == legal.
+func validate_data() -> Array:
 	_load()
 	var errors: Array = []
 	errors.append_array(_load_errors)
@@ -159,8 +203,8 @@ func validate() -> Array:
 		var source := String(item.get("source_ending", ""))
 		if source == "":
 			errors.append("%s: missing source_ending" % where)
-		elif not source.begins_with("ending_") and source != "death":
-			errors.append("%s: source_ending '%s' does not look like an ending id (expected 'ending_*' or 'death')" % [where, source])
+		elif not source.begins_with("ending_"):
+			errors.append("%s: source_ending '%s' does not look like an ending id (expected 'ending_*')" % [where, source])
 
 		var effects: Variant = item.get("effects", null)
 		if not (effects is Array) or (effects as Array).is_empty():
@@ -169,7 +213,27 @@ func validate() -> Array:
 			for j in range((effects as Array).size()):
 				_validate_effect(errors, "%s effects[%d]" % [where, j], (effects as Array)[j])
 
-	MetaTranslationCheck.validate_keys(_collect_translation_keys(), errors)
+	return errors
+
+
+## Validates translation completeness: name_key/desc_key sets against
+## translations/strings.csv (dev-time only — see validate_data()'s doc
+## comment for why). Returns an array of human-readable error strings;
+## empty == legal.
+func validate_translations() -> Array:
+	_load()
+	var errors: Array = []
+	TranslationCheck.validate_keys(_collect_translation_keys(), errors)
+	return errors
+
+
+## Union of validate_data() and validate_translations() for callers that
+## want "is everything legal" in one call (tests, dev tooling). Production
+## code should reach for validate_data() specifically — see its doc comment
+## for why main_menu.gd's start gate must never depend on this wider check.
+func validate() -> Array:
+	var errors := validate_data()
+	errors.append_array(validate_translations())
 	return errors
 
 
@@ -203,7 +267,7 @@ func _load() -> void:
 	_item_order.clear()
 	_load_errors.clear()
 
-	var raw: Array = _load_json_array(_path)
+	var raw: Array = JsonArrayLoader.load_array(_path, "heirlooms", _load_errors)
 	for i in range(raw.size()):
 		var where := "heirlooms[%d]" % i
 		var entry: Variant = raw[i]
@@ -225,31 +289,6 @@ func _load() -> void:
 	_loaded = true
 
 
-func _load_json_array(path: String) -> Array:
-	if not FileAccess.file_exists(path):
-		_load_errors.append("heirlooms: file not found at %s" % path)
-		return []
-
-	var f := FileAccess.open(path, FileAccess.READ)
-	if f == null:
-		_load_errors.append("heirlooms: failed to open %s (error %d)" % [path, FileAccess.get_open_error()])
-		return []
-
-	var text := f.get_as_text()
-	var json := JSON.new()
-	var parse_err: Error = json.parse(text)
-	if parse_err != OK:
-		_load_errors.append("heirlooms: JSON syntax error in %s at line %d: %s" % [path, json.get_error_line(), json.get_error_message()])
-		return []
-
-	var data: Variant = json.data
-	if not (data is Array):
-		_load_errors.append("heirlooms: root of %s must be a JSON array (got %s)" % [path, type_string(typeof(data))])
-		return []
-
-	return data
-
-
 func _normalize_item_numbers(item: Dictionary) -> void:
 	var effects: Variant = item.get("effects", null)
 	if not (effects is Array):
@@ -258,7 +297,7 @@ func _normalize_item_numbers(item: Dictionary) -> void:
 		if not (effect_v is Dictionary):
 			continue
 		var effect: Dictionary = effect_v
-		if effect.has("value") and _is_int_value(effect["value"]):
+		if effect.has("value") and JsonArrayLoader.is_int_value(effect["value"]):
 			effect["value"] = int(effect["value"])
 
 
@@ -280,13 +319,5 @@ func _validate_effect(errors: Array, where: String, effect_v: Variant) -> void:
 			errors.append("%s: start_item effect requires a non-empty 'item'" % where)
 	else:
 		var value_v: Variant = effect.get("value", null)
-		if not _is_int_value(value_v):
+		if not JsonArrayLoader.is_int_value(value_v):
 			errors.append("%s: value must be an integer (got %s)" % [where, str(value_v)])
-
-
-static func _is_int_value(v: Variant) -> bool:
-	if v is int:
-		return true
-	if v is float:
-		return is_finite(v) and floor(v) == v
-	return false

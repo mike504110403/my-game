@@ -15,6 +15,14 @@ const HeirloomVault := preload("res://src/meta/heirloom_vault.gd")
 func run(check: Callable) -> void:
 	_test_validate_real_data_passes(check)
 	_test_item_count_is_3(check)
+	_test_validate_data_and_translations_split_both_pass_on_real_data(check)
+	_test_validate_data_source_never_references_translation_check(check)
+
+	_test_get_item_returns_known_item(check)
+	_test_get_item_unknown_returns_empty(check)
+	_test_get_item_returns_independent_copy(check)
+	_test_all_items_composition(check)
+	_test_all_items_returns_independent_copies(check)
 
 	_test_grant_for_ending_grants_matching_unheld_items(check)
 	_test_grant_for_ending_does_not_regrant_on_repeat(check)
@@ -37,6 +45,7 @@ func run(check: Callable) -> void:
 	_test_validate_rejects_start_item_missing_item_key(check)
 	_test_validate_rejects_effect_value_non_integer(check)
 	_test_validate_rejects_source_ending_bad_format(check)
+	_test_validate_rejects_bare_legacy_death_source_ending(check)
 	_test_validate_rejects_missing_name_key(check)
 	_test_validate_rejects_missing_desc_key(check)
 	_test_validate_rejects_infinite_effect_value(check)
@@ -70,6 +79,95 @@ func _test_item_count_is_3(check: Callable) -> void:
 	var vault := HeirloomVault.new()
 	vault.validate()  # forces _load()
 	check.call(vault._item_order.size() == 3, "heirlooms.json defines exactly 3 items (got %d)" % vault._item_order.size())
+
+
+## Regression guard for the P2b three-way start-gate work (main decision:
+## "方案 A" — mirror EventDB's validate_data()/validate_translations() split
+## exactly). See meta_memory_tree_tests.gd's matching test for the full
+## rationale (this module's split was added at the same time, for the same
+## reason) — the real teeth are the source-text guard below plus the live
+## export_smoke mutation drill (see the P2b completion report).
+func _test_validate_data_and_translations_split_both_pass_on_real_data(check: Callable) -> void:
+	var vault := HeirloomVault.new()
+	var data_errors: Array = vault.validate_data()
+	check.call(data_errors.is_empty(), "validate_data() returns no errors against real heirlooms.json (got: %s)" % str(data_errors))
+
+	var translation_errors: Array = vault.validate_translations()
+	check.call(translation_errors.is_empty(), "validate_translations() returns no errors against real heirlooms.json/strings.csv (got: %s)" % str(translation_errors))
+
+	var combined: Array = vault.validate()
+	check.call(combined.size() == data_errors.size() + translation_errors.size(), "validate() is exactly the union of validate_data() and validate_translations()")
+
+
+## Same technique as meta_memory_tree_tests.gd's matching guard (itself
+## borrowed from meta_save_store_tests.gd's remove(_path) guard) — reads
+## heirloom_vault.gd's own source text so a regression that re-adds a
+## TranslationCheck call inside validate_data() is caught independent of
+## what real data happens to produce at runtime.
+func _extract_function_body(source: String, func_signature: String) -> String:
+	var start := source.find(func_signature)
+	if start == -1:
+		return ""
+	var next := source.find("\nfunc ", start + func_signature.length())
+	if next == -1:
+		return source.substr(start)
+	return source.substr(start, next - start)
+
+
+func _test_validate_data_source_never_references_translation_check(check: Callable) -> void:
+	var source := FileAccess.get_file_as_string("res://src/meta/heirloom_vault.gd")
+	check.call(source != "", "loaded heirloom_vault.gd's own source text for the independent-of-runtime guard below")
+
+	var body := _extract_function_body(source, "func validate_data() -> Array:")
+	check.call(body != "", "located validate_data()'s function body within heirloom_vault.gd's source")
+	check.call(body.find("TranslationCheck") == -1, "validate_data()'s source text never references TranslationCheck — it must stay schema-only and safe against an exported build")
+
+
+# ---------------------------------------------------------------------------
+# get_item() / all_items() (P2b UI seam)
+# ---------------------------------------------------------------------------
+
+func _test_get_item_returns_known_item(check: Callable) -> void:
+	var vault := HeirloomVault.new()
+	var item := vault.get_item("pallid_mask")
+	check.call(not item.is_empty(), "get_item('pallid_mask') returns non-empty dict")
+	check.call(String(item.get("name_key", "")) == "heirloom.pallid_mask.name", "get_item() returns the real name_key")
+
+
+func _test_get_item_unknown_returns_empty(check: Callable) -> void:
+	var vault := HeirloomVault.new()
+	check.call(vault.get_item("does_not_exist").is_empty(), "get_item('does_not_exist') returns empty dict")
+
+
+func _test_get_item_returns_independent_copy(check: Callable) -> void:
+	var vault := HeirloomVault.new()
+	var item := vault.get_item("pallid_mask")
+	item["name_key"] = "polluted"
+	var refetched := vault.get_item("pallid_mask")
+	check.call(String(refetched.get("name_key", "")) != "polluted", "mutating a get_item() result does not affect the next get_item() call")
+
+
+func _test_all_items_composition(check: Callable) -> void:
+	var vault := HeirloomVault.new()
+	var items := vault.all_items()
+	check.call(items.size() == 3, "all_items().size() == 3 (got %d)" % items.size())
+	var ids: Array = []
+	for item in items:
+		ids.append(String(item.get("id", "")))
+	check.call(ids.has("pallid_mask") and ids.has("grave_frost") and ids.has("spiral_sigil"), "all_items() includes every real heirloom id")
+
+
+func _test_all_items_returns_independent_copies(check: Callable) -> void:
+	var vault := HeirloomVault.new()
+	var items := vault.all_items()
+	if items.size() > 0:
+		items[0]["id"] = "polluted"
+	var items_again := vault.all_items()
+	var polluted := false
+	for item in items_again:
+		if String(item.get("id", "")) == "polluted":
+			polluted = true
+	check.call(not polluted, "mutating an all_items() result does not affect the next all_items() call")
 
 
 # ---------------------------------------------------------------------------
@@ -293,6 +391,35 @@ func _test_validate_rejects_source_ending_bad_format(check: Callable) -> void:
 		if String(e).find("does not look like an ending id") != -1:
 			found = true
 	check.call(found, "validate() flags a source_ending that doesn't look like a real ending id")
+
+	vault.reload()
+
+
+## Regression guard for P2b debt item #2: heirloom_vault.gd used to carry an
+## escape hatch (`source != "death"`) tolerating the pre-rename bare "death"
+## ending id alongside the "ending_*" whitelist. Now that endings.json's
+## death ending is itself renamed to "ending_death", that escape hatch is
+## gone and validate() must flag a bare "death" source_ending like any other
+## non-"ending_*" string — this is exactly the mutation the deleted escape
+## hatch used to let slip through silently.
+func _test_validate_rejects_bare_legacy_death_source_ending(check: Callable) -> void:
+	var vault := HeirloomVault.new()
+	vault.validate()
+	vault._items["fixture_legacy_death_source"] = {
+		"id": "fixture_legacy_death_source",
+		"name_key": "heirloom.pallid_mask.name",
+		"desc_key": "heirloom.pallid_mask.desc",
+		"source_ending": "death",
+		"effects": [{"op": "max_hp", "value": 1}],
+	}
+	vault._item_order.append("fixture_legacy_death_source")
+
+	var errors := vault.validate()
+	var found := false
+	for e in errors:
+		if String(e).find("fixture_legacy_death_source") != -1 and String(e).find("does not look like an ending id") != -1:
+			found = true
+	check.call(found, "validate() flags the pre-rename bare 'death' source_ending now that the escape hatch is removed (expected 'ending_*')")
 
 	vault.reload()
 

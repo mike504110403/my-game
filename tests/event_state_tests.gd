@@ -90,6 +90,24 @@ func run(check: Callable) -> void:
 	_test_integration_walkthrough_death_ending(check)
 	_test_integration_walkthrough_madness_ending(check)
 
+	_test_setup_insight_always_rejects_non_bool(check)
+	_test_setup_foresight_charges_rejects_negative(check)
+	_test_setup_foresight_charges_rejects_non_int(check)
+	_test_setup_defaults_insight_always_false_and_no_charges(check)
+	_test_insight_always_lifts_san_max_hiding(check)
+	_test_insight_always_false_does_not_change_existing_gate_behavior(check)
+
+	_test_peek_no_charges_rejected(check)
+	_test_peek_success_returns_summary_and_consumes_charge(check)
+	_test_peek_repeated_on_same_choice_each_consumes_its_own_charge(check)
+	_test_peek_zero_charges_after_exhausted_rejected(check)
+	_test_peek_does_not_mutate_state(check)
+	_test_peek_invalid_index_rejected_charge_unchanged(check)
+	_test_peek_disabled_choice_rejected_charge_unchanged(check)
+	_test_peek_hidden_choice_rejected_charge_unchanged(check)
+	_test_peek_summary_never_reveals_transition_target(check)
+	_test_peek_rejected_after_run_ended(check)
+
 
 func _new_rng(seed_value: int) -> RandomNumberGenerator:
 	var rng := RandomNumberGenerator.new()
@@ -354,12 +372,12 @@ func _test_effect_ending_sets_outcome(check: Callable) -> void:
 ## MAJOR mutation target (brief acceptance criterion 3, ★2): removing the
 ## hp<=0 forced-death check in EventState._resolve_transition() turns this
 ## red — the run would instead follow 'scrape's declared goto to ev_finale
-## with outcome() still empty, instead of ending at "death".
+## with outcome() still empty, instead of ending at "ending_death".
 func _test_forced_death_on_hp_zero_overrides_declared_goto(check: Callable) -> void:
 	var state := _new_state({"entry_event": "ev_ritual", "start_hp": 15, "max_hp": 70})
 	var result: Dictionary = state.choose(_choice_index(state.current_event(), "scrape"))
 	check.call(state.hp() == 0, "forced death: hp clamps to 0 from the -20 hp effect")
-	check.call(state.outcome() == "death", "forced death: outcome() becomes 'death', not 'ev_finale' (scrape's declared goto)")
+	check.call(state.outcome() == "ending_death", "forced death: outcome() becomes 'ending_death', not 'ev_finale' (scrape's declared goto)")
 	check.call(String(result.get("applied", {}).get("transition", "")) == "forced_death", "forced death: applied.transition reports 'forced_death'")
 	check.call(state.current_event().is_empty(), "forced death: current_event() is empty once the run has ended")
 
@@ -513,7 +531,7 @@ func _test_priority_hp_before_san_when_both_hit_zero(check: Callable) -> void:
 	var state := _new_state({"entry_event": "ev_finale", "start_hp": 25, "start_san": 25})
 	var result: Dictionary = state.choose(_choice_index(state.current_event(), "grapple"))
 	check.call(state.hp() == 0 and state.san() == 0, "priority setup: 'grapple' clamps both hp and san to 0 from start 25")
-	check.call(state.outcome() == "death", "priority: hp==0 wins over san==0 when both hit zero on the same choice")
+	check.call(state.outcome() == "ending_death", "priority: hp==0 wins over san==0 when both hit zero on the same choice")
 	check.call(String(result.get("applied", {}).get("transition", "")) == "forced_death", "priority: applied.transition reports 'forced_death', not 'forced_madness'")
 
 
@@ -526,7 +544,7 @@ func _test_priority_forced_death_overrides_declared_ending(check: Callable) -> v
 	var result: Dictionary = state.choose(_choice_index(state.current_event(), "grapple"))
 	check.call(state.hp() == 0, "priority setup: hp clamps to 0 from start 25")
 	check.call(state.san() == 50, "priority setup: san (80 - 30) stays above 0, so only hp forces a transition")
-	check.call(state.outcome() == "death", "priority: forced death overrides 'grapple's declared ending 'ending_calm'")
+	check.call(state.outcome() == "ending_death", "priority: forced death overrides 'grapple's declared ending 'ending_calm'")
 	check.call(String(result.get("applied", {}).get("transition", "")) == "forced_death", "priority: applied.transition reports 'forced_death'")
 
 
@@ -688,7 +706,7 @@ func _test_integration_walkthrough_normal_ending(check: Callable) -> void:
 func _test_integration_walkthrough_death_ending(check: Callable) -> void:
 	var state := _new_state({"start_hp": 12, "entry_event": "ev_ritual"}, 7)
 	state.choose(_choice_index(state.current_event(), "scrape"))
-	check.call(state.outcome() == "death", "walkthrough (death): a low-hp 'scrape' ends the run at 'death'")
+	check.call(state.outcome() == "ending_death", "walkthrough (death): a low-hp 'scrape' ends the run at 'ending_death'")
 	check.call(state.hp() == 0, "walkthrough (death): hp is 0 at the death ending")
 
 
@@ -699,3 +717,146 @@ func _test_integration_walkthrough_madness_ending(check: Callable) -> void:
 
 	state.choose(_choice_index(state.current_event(), "succumb"))
 	check.call(state.outcome() == "ending_madness", "walkthrough (madness): 'succumb' ends the run at 'ending_madness'")
+
+
+# ---------------------------------------------------------------------------
+# P2b: insight_always / foresight_charges config + peek()
+# ---------------------------------------------------------------------------
+
+func _test_setup_insight_always_rejects_non_bool(check: Callable) -> void:
+	var state := EventState.new()
+	var errors: Array = state.setup_run(_new_rng(1), {"insight_always": "yes"})
+	check.call(not errors.is_empty(), "setup_run() rejects a non-bool 'insight_always'")
+
+
+func _test_setup_foresight_charges_rejects_negative(check: Callable) -> void:
+	var state := EventState.new()
+	var errors: Array = state.setup_run(_new_rng(1), {"foresight_charges": -1})
+	check.call(not errors.is_empty(), "setup_run() rejects a negative 'foresight_charges'")
+
+
+func _test_setup_foresight_charges_rejects_non_int(check: Callable) -> void:
+	var state := EventState.new()
+	var errors: Array = state.setup_run(_new_rng(1), {"foresight_charges": 1.5})
+	check.call(not errors.is_empty(), "setup_run() rejects a non-integer 'foresight_charges'")
+
+
+func _test_setup_defaults_insight_always_false_and_no_charges(check: Callable) -> void:
+	var state := _new_state()
+	check.call(state.foresight_charges() == 0, "default foresight_charges() is 0")
+	var result: Dictionary = state.peek(0)
+	check.call(not result.get("ok", true) and String(result.get("reason", "")) == "no_charges", "default run (no config) has no foresight charges to peek with")
+
+
+## ★ acceptance criterion: removing insight_always's effect should turn this
+## red — with it on, a choice hidden by san_max at high SAN becomes visible.
+func _test_insight_always_lifts_san_max_hiding(check: Callable) -> void:
+	var state := _new_state({"entry_event": "ev_ritual", "start_san": 30, "insight_always": true})
+	var insight: Dictionary = state.current_event().get("choices", [])[_choice_index(state.current_event(), "insight")]
+	check.call(bool(insight.get("visible", false)), "insight_always=true: 'insight' (san_max=20) is visible even at san=30")
+	check.call(bool(insight.get("enabled", false)), "insight_always=true: 'insight' is also enabled (no other requires block it)")
+
+
+func _test_insight_always_false_does_not_change_existing_gate_behavior(check: Callable) -> void:
+	var state := _new_state({"entry_event": "ev_ritual", "start_san": 30, "insight_always": false})
+	var insight: Dictionary = state.current_event().get("choices", [])[_choice_index(state.current_event(), "insight")]
+	check.call(not bool(insight.get("visible", true)), "insight_always=false (explicit): 'insight' is still hidden at san=30 > san_max=20, same as the pre-P2b default")
+
+
+func _test_peek_no_charges_rejected(check: Callable) -> void:
+	var state := _new_state({"entry_event": "ev_alley"})
+	var result: Dictionary = state.peek(0)
+	check.call(not result.get("ok", true), "peek() with 0 foresight_charges is rejected")
+	check.call(String(result.get("reason", "")) == "no_charges", "peek() rejection reason for 0 charges is 'no_charges'")
+
+
+func _test_peek_success_returns_summary_and_consumes_charge(check: Callable) -> void:
+	var state := _new_state({"entry_event": "ev_start", "foresight_charges": 3})
+	var index := _choice_index(state.current_event(), "run_to_light")
+	var result: Dictionary = state.peek(index)
+	check.call(result.get("ok", false), "peek() succeeds with charges remaining")
+	var summary: Dictionary = result.get("summary", {})
+	check.call(int(summary.get("hp_delta", 0)) == -15, "peek() summary reports 'run_to_light's hp_delta (-15) without applying it")
+	check.call(String(summary.get("transition_type", "")) == "goto", "peek() summary reports transition_type 'goto' for a choice that declares goto")
+	check.call(state.foresight_charges() == 2, "peek() consumes exactly one charge (3 -> 2)")
+	check.call(state.hp() == 70, "peek() never applies the effect — hp is still the default 70, not 55")
+
+
+## "同選項重複 peek（各扣各的）" — repeated peeks on the SAME choice each
+## consume their own charge; nothing is cached or free after the first.
+func _test_peek_repeated_on_same_choice_each_consumes_its_own_charge(check: Callable) -> void:
+	var state := _new_state({"entry_event": "ev_start", "foresight_charges": 3})
+	var index := _choice_index(state.current_event(), "search")
+	state.peek(index)
+	state.peek(index)
+	var third: Dictionary = state.peek(index)
+	check.call(third.get("ok", false), "a third peek() on the same choice still succeeds while charges remain")
+	check.call(state.foresight_charges() == 0, "three peeks on the same choice consume three separate charges (3 -> 0)")
+
+
+func _test_peek_zero_charges_after_exhausted_rejected(check: Callable) -> void:
+	var state := _new_state({"entry_event": "ev_start", "foresight_charges": 1})
+	var index := _choice_index(state.current_event(), "search")
+	state.peek(index)
+	var second: Dictionary = state.peek(index)
+	check.call(not second.get("ok", true), "peek() is rejected once charges are exhausted (run out mid-run, not just at 0 by default)")
+	check.call(String(second.get("reason", "")) == "no_charges", "post-exhaustion peek() reason is 'no_charges'")
+
+
+func _test_peek_does_not_mutate_state(check: Callable) -> void:
+	var state := _new_state({"entry_event": "ev_start", "foresight_charges": 5})
+	var index := _choice_index(state.current_event(), "search")
+	state.peek(index)
+	check.call(state.hp() == 70 and state.san() == 50, "peek() never changes hp/san")
+	check.call(state.items().is_empty(), "peek() never adds items ('search' would add brass_key if actually chosen)")
+	check.call(state.flags().is_empty(), "peek() never sets flags ('search' would set 'searched' if actually chosen)")
+	check.call(String(state.current_event().get("id", "")) == "ev_start", "peek() never advances current_event()")
+	check.call(state.outcome() == "", "peek() never sets outcome()")
+	check.call(state.encounter_count() == 0, "peek() never increments encounter_count() (only choose() does)")
+
+
+func _test_peek_invalid_index_rejected_charge_unchanged(check: Callable) -> void:
+	var state := _new_state({"entry_event": "ev_start", "foresight_charges": 2})
+	var result: Dictionary = state.peek(99)
+	check.call(not result.get("ok", true) and String(result.get("reason", "")) == "invalid_index", "peek() with an out-of-range index is rejected with reason 'invalid_index'")
+	check.call(state.foresight_charges() == 2, "a rejected out-of-range peek() does not consume a charge")
+
+
+func _test_peek_disabled_choice_rejected_charge_unchanged(check: Callable) -> void:
+	var state := _new_state({"entry_event": "ev_alley", "foresight_charges": 2})
+	var index := _choice_index(state.current_event(), "door")  # requires brass_key, not held
+	var result: Dictionary = state.peek(index)
+	check.call(not result.get("ok", true) and String(result.get("reason", "")) == "choice_unavailable", "peek() on a disabled (item-gated) choice is rejected with reason 'choice_unavailable'")
+	check.call(state.foresight_charges() == 2, "a rejected disabled-choice peek() does not consume a charge")
+
+
+func _test_peek_hidden_choice_rejected_charge_unchanged(check: Callable) -> void:
+	var state := _new_state({"entry_event": "ev_ritual", "start_san": 30, "foresight_charges": 2})
+	var index := _choice_index(state.current_event(), "insight")  # san_max=20, hidden at san=30
+	var result: Dictionary = state.peek(index)
+	check.call(not result.get("ok", true) and String(result.get("reason", "")) == "choice_unavailable", "peek() on a hidden (san_max-gated) choice is rejected with reason 'choice_unavailable'")
+	check.call(state.foresight_charges() == 2, "a rejected hidden-choice peek() does not consume a charge")
+
+
+## ★ acceptance criterion: peek()'s summary must never reveal a transition's
+## TARGET id (only its kind, "goto"/"ending") — foresight is "a sense of the
+## cost", not a walkthrough. Removing the redaction would leak 'ev_alley'
+## here, which this test would then have to positively assert against.
+func _test_peek_summary_never_reveals_transition_target(check: Callable) -> void:
+	var state := _new_state({"entry_event": "ev_start", "foresight_charges": 1})
+	var index := _choice_index(state.current_event(), "run_to_light")  # declares goto: "ev_alley"
+	var result: Dictionary = state.peek(index)
+	var summary: Dictionary = result.get("summary", {})
+	check.call(not summary.has("target"), "peek() summary carries no 'target' key at all")
+	for value in summary.values():
+		check.call(str(value) != "ev_alley", "peek() summary never leaks the actual goto target id ('ev_alley') through any field")
+
+
+func _test_peek_rejected_after_run_ended(check: Callable) -> void:
+	var state := _new_state({"entry_event": "ev_finale", "foresight_charges": 2})
+	state.choose(_choice_index(state.current_event(), "accept"))
+	check.call(state.outcome() == "ending_calm", "peek-after-end setup: the run has ended at 'ending_calm'")
+
+	var result: Dictionary = state.peek(0)
+	check.call(not result.get("ok", true) and String(result.get("reason", "")) == "already_ended", "peek() after the run has ended is rejected with reason 'already_ended'")
+	check.call(state.foresight_charges() == 2, "a rejected post-end peek() does not consume a charge")
