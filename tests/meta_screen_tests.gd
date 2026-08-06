@@ -33,6 +33,8 @@ func run(check: Callable) -> void:
 	_test_buy_save_failure_reverts_state_and_shows_failure(check)
 	_test_equip_save_failure_reverts_state_and_shows_failure(check)
 	_test_unequip_save_failure_reverts_state_and_shows_failure(check)
+	_test_equip_save_failure_reverts_slot_state_for_other_row(check)
+	_test_unequip_save_failure_reverts_slot_state_for_other_row(check)
 
 
 func _make_path() -> String:
@@ -417,6 +419,85 @@ func _test_unequip_save_failure_reverts_state_and_shows_failure(check: Callable)
 	var refreshed_row := _find_vault_row(instance, item_order.find("pallid_mask"))
 	var refreshed_button: Button = refreshed_row.get_child(1)
 	check.call(refreshed_button.text == tr("ui.meta.save_failed"), "after a failed unequip save, the row's action button shows the save-failure message instead of a phantom 'Equip' state (got: '%s')" % refreshed_button.text)
+
+	_free(instance)
+	_cleanup(path)
+
+
+## ★ review-chain complaint (R1, complexity round 2): the `_save = _store.load()`
+## revert inside _on_equip_pressed()'s failure branch had ZERO test coverage —
+## reviewer's mutation proof found that deleting it left every existing test
+## green, because the failing row's OWN button text is unconditionally
+## overwritten to "save_failed" by `_save_failed_id` right after (see
+## meta.gd's F2 doc comment), which hides whatever the revert logic actually
+## produced from that row's own assertions.
+##
+## The fix is to observe a DIFFERENT row the failure never touches directly:
+## HeirloomVault.equip() mutates `save["equipped"]` in place (Dictionaries
+## are references in GDScript) the instant it's called — BEFORE the
+## subsequent SaveStore.save() call even runs — so if the revert is removed,
+## `_save.equipped` keeps the phantom pallid_mask appended even though the
+## disk write never happened. grave_frost (also owned, also unequipped,
+## slots == 1) is slot-sensitive to exactly that phantom: with the revert
+## intact, `_save` is reloaded from disk (still empty `equipped`), so
+## grave_frost's can_equip() sees a free slot and offers "Equip"; with the
+## revert removed, it sees the phantom-occupied slot and shows a disabled
+## "no free slots" denial instead.
+func _test_equip_save_failure_reverts_slot_state_for_other_row(check: Callable) -> void:
+	var path := _make_path()
+	_cleanup(path)
+	_write_save(path, {"heirlooms": ["pallid_mask", "grave_frost"]})
+
+	var instance := _instantiate_meta(path)
+	var item_order := ["pallid_mask", "grave_frost", "spiral_sigil"]
+	var pallid_row := _find_vault_row(instance, item_order.find("pallid_mask"))
+	var pallid_button: Button = pallid_row.get_child(1)
+
+	var typed: Meta = instance
+	_write_raw(path + ".tmp", "PRESEEDED_SO_READ_OPEN_SUCCEEDS")
+	typed._store._debug_tmp_open_mode = FileAccess.READ
+
+	instance.call("_on_equip_pressed", "pallid_mask", 1, pallid_button)
+
+	var grave_row := _find_vault_row(instance, item_order.find("grave_frost"))
+	var grave_button: Button = grave_row.get_child(1)
+	check.call(not grave_button.disabled, "after a failed equip of pallid_mask, grave_frost's row (never overwritten by the failing row's own save_failed text) still shows an enabled action — the phantom in-memory equip was reverted, so its slot check sees the true (still-empty) disk state")
+	check.call(grave_button.text == tr("ui.meta.equip"), "grave_frost's button reads 'Equip', not a phantom 'no free slots' denial (got: '%s')" % grave_button.text)
+
+	_free(instance)
+	_cleanup(path)
+
+
+## See _test_equip_save_failure_reverts_slot_state_for_other_row()'s doc
+## comment — same rationale and same mechanism (HeirloomVault.unequip() also
+## mutates `save["equipped"]` by reference before SaveStore.save() runs),
+## mirrored for the unequip path: pallid_mask starts equipped (slots == 1,
+## so it occupies the only slot); after a failed unequip, grave_frost's own
+## slot check is the observation point — with the revert intact it correctly
+## still sees the slot as occupied (matching disk, which never actually
+## freed it) and stays disabled; with the revert removed it would
+## incorrectly see a free slot and offer "Equip".
+func _test_unequip_save_failure_reverts_slot_state_for_other_row(check: Callable) -> void:
+	var path := _make_path()
+	_cleanup(path)
+	_write_save(path, {"heirlooms": ["pallid_mask", "grave_frost"], "equipped": ["pallid_mask"]})
+
+	var instance := _instantiate_meta(path)
+	var item_order := ["pallid_mask", "grave_frost", "spiral_sigil"]
+	var pallid_row := _find_vault_row(instance, item_order.find("pallid_mask"))
+	var pallid_button: Button = pallid_row.get_child(1)
+	check.call(pallid_button.text == tr("ui.meta.unequip"), "unequip setup: pallid_mask row starts showing 'Unequip'")
+
+	var typed: Meta = instance
+	_write_raw(path + ".tmp", "PRESEEDED_SO_READ_OPEN_SUCCEEDS")
+	typed._store._debug_tmp_open_mode = FileAccess.READ
+
+	instance.call("_on_unequip_pressed", "pallid_mask", pallid_button)
+
+	var grave_row := _find_vault_row(instance, item_order.find("grave_frost"))
+	var grave_button: Button = grave_row.get_child(1)
+	check.call(grave_button.disabled, "after a failed unequip of pallid_mask, grave_frost's row (never overwritten by the failing row's own save_failed text) still shows a disabled action — the phantom in-memory unequip was reverted, so its slot check correctly still sees pallid_mask occupying the only slot, matching disk")
+	check.call(grave_button.text == tr("ui.meta.equip_denied_no_free_slots"), "grave_frost's button shows the 'no free slots' denial, not a phantom enabled 'Equip' (got: '%s')" % grave_button.text)
 
 	_free(instance)
 	_cleanup(path)

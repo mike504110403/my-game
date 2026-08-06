@@ -199,7 +199,16 @@ func _test_settlement_save_failure_does_not_mark_settled_and_allows_retry(check:
 
 	var settlement_label: Label = instance.get_node("Layout/SettlementLabel")
 	check.call(settlement_label.text == tr("ui.ending.save_failed"), "a settlement SaveStore.save() failure shows the save-failure message, not a phantom '+N' summary (got: '%s')" % settlement_label.text)
-	check.call(not FileAccess.file_exists(missing_dir_path), "nothing was persisted to the (nonexistent-parent) save path after the failed save")
+	# ★ review-chain complaint (R2, complexity round 2): a
+	# `not FileAccess.file_exists(missing_dir_path)` check used to sit here.
+	# It was always-true regardless of app behavior — missing_dir_path's
+	# PARENT directory doesn't exist, and SaveStore has no make_dir step, so
+	# no code path (buggy or correct) could ever create a file there. Removed
+	# rather than rewritten: the thing it was gesturing at (did the failed
+	# save actually leave nothing persisted / retryable) is already covered
+	# by the instance-identity check below, and there's no path-based
+	# assertion here that would go red under a real regression without
+	# reaching past this test's own fault-injection mechanism.
 	check.call(Ending._last_settled_instance_id != state.get_instance_id(), "a failed settlement save does NOT mark this run instance as settled, preserving the chance to retry")
 
 	# Retry: point at a real, working path and re-enter the SAME scene
