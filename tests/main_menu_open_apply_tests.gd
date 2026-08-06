@@ -83,6 +83,21 @@ func _install_fixtures(db) -> void:
 	}
 	db._event_order = ["ev_fx_mmoa_start", "ev_fx_mmoa_alley", "ev_fx_mmoa_ritual"] + db._event_order
 
+	# Required engine id (EventDB.REQUIRED_MADNESS_EVENT_ID) — every test in
+	# this file routes through the REAL _on_start_pressed(), which gates on
+	# the real global EventDB.validate_data(); that check fails without this
+	# id regardless of whether real content defines it, so this must be
+	# injected here too (proven by the acceptance-criterion-3 minimal-
+	# events.json swap, which doesn't define it) rather than relying on it
+	# happening to exist on disk.
+	if not db._events.has("ev_madness_onset"):
+		db._events["ev_madness_onset"] = {
+			"id": "ev_madness_onset",
+			"text_key": "fx.event.text",
+			"choices": [{"id": "succumb", "text_key": "fx.choice.text", "effects": {"ending": "ending_calm"}}],
+		}
+		db._event_order.append("ev_madness_onset")
+
 
 func _make_path() -> String:
 	_path_counter += 1

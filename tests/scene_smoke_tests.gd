@@ -205,9 +205,27 @@ func _test_main_menu_start_survives_translation_only_errors(check: Callable) -> 
 	db._events["ev_fixture_untranslated"] = {
 		"id": "ev_fixture_untranslated",
 		"text_key": "fixture.key.with.no.csv.row",
-		"choices": [{"id": "c", "text_key": "ev_start.text", "effects": {"goto": "ev_start"}}],
+		# goto targets itself rather than a real placeholder id (e.g. the old
+		# "ev_start") — validate_data() checks goto-target existence too
+		# (_validate_transition_targets(), called from _validate_endings()),
+		# so this must resolve regardless of what real content is loaded,
+		# including under the acceptance-criterion-3 minimal-events.json swap.
+		"choices": [{"id": "c", "text_key": "ev_start.text", "effects": {"goto": "ev_fixture_untranslated"}}],
 	}
 	db._event_order.append("ev_fixture_untranslated")
+
+	# Required engine id (EventDB.REQUIRED_MADNESS_EVENT_ID) — this test's
+	# instantiated main_menu.tscn calls the real _on_start_pressed(), which
+	# gates on the real global EventDB.validate_data(); that fails without
+	# this id regardless of whether real content defines it (proven by the
+	# acceptance-criterion-3 swap, which doesn't).
+	if not db._events.has("ev_madness_onset"):
+		db._events["ev_madness_onset"] = {
+			"id": "ev_madness_onset",
+			"text_key": "fx.event.text",
+			"choices": [{"id": "succumb", "text_key": "fx.choice.text", "effects": {"ending": "ending_calm"}}],
+		}
+		db._event_order.append("ev_madness_onset")
 
 	check.call(db.validate_data().is_empty(), "translations-only setup: validate_data() stays clean")
 	check.call(not db.validate_translations().is_empty(), "translations-only setup: validate_translations() reports the untranslated key")
