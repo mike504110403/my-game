@@ -15,6 +15,7 @@ extends RefCounted
 
 const EventState := preload("res://src/events/event_state.gd")
 const MainMenu := preload("res://scenes/main_menu.gd")
+const MemoryTree := preload("res://src/meta/memory_tree.gd")
 
 var _path_counter := 0
 
@@ -23,6 +24,7 @@ func run(check: Callable) -> void:
 	_test_gate_blocks_start_on_broken_skill_tree_data(check)
 	_test_gate_blocks_start_on_broken_heirlooms_data(check)
 	_test_gate_allows_start_when_all_three_are_clean(check)
+	_test_gate_survives_skill_tree_translations_only_errors(check)
 
 
 func _make_path(label: String) -> String:
@@ -99,3 +101,34 @@ func _test_gate_allows_start_when_all_three_are_clean(check: Callable) -> void:
 	_press_start()
 	check.call(EventState.active != null, "three-way gate: Start succeeds when EventDB/MemoryTree/HeirloomVault's real data all pass validate_data()")
 	EventState.active = null
+
+
+## Mirrors scene_smoke_tests.gd's
+## _test_main_menu_start_survives_translation_only_errors (EventDB side),
+## but for MemoryTree specifically — that existing test's fixture only
+## injects an untranslated key into EventDB, so it gives no signal on
+## whether MemoryTree's own validate_data()/validate_translations() split
+## actually holds at the gate. Added per main's P2b debt #3 ruling on the
+## mutation-2a tension (folding TranslationCheck back into
+## MemoryTree.validate_data() didn't turn any existing gate test red): a
+## skill_tree.json entry that is schema-legal (validate_data() clean) but
+## whose name_key/desc_key have no strings.csv row (validate_translations()
+## reports) must still let Start through, proving the gate calls
+## validate_data() specifically, not validate(), on the MemoryTree side too.
+func _test_gate_survives_skill_tree_translations_only_errors(check: Callable) -> void:
+	var path := _make_path("skill_tree_translations_only")
+	_write_json(path, JSON.stringify([
+		{"id": "fixture_untranslated", "name_key": "fixture.skill_tree.untranslated.name", "desc_key": "fixture.skill_tree.untranslated.desc", "cost": 5, "requires": [], "effect": {"op": "max_hp", "value": 1}},
+	]))
+
+	var tree := MemoryTree.new(path)
+	check.call(tree.validate_data().is_empty(), "skill_tree translations-only setup: MemoryTree.validate_data() stays clean against the fixture (schema-legal, keys not in strings.csv)")
+	check.call(not tree.validate_translations().is_empty(), "skill_tree translations-only setup: MemoryTree.validate_translations() reports the untranslated keys")
+
+	MainMenu._test_skill_tree_path = path
+	_press_start()
+	check.call(EventState.active != null, "three-way gate: Start survives skill_tree translations-only errors (the gate must call MemoryTree.validate_data(), not validate())")
+
+	MainMenu._test_skill_tree_path = ""
+	EventState.active = null
+	_cleanup(path)

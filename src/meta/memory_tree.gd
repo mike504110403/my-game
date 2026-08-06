@@ -16,7 +16,16 @@ extends RefCounted
 ##   can_buy(id, save) -> {ok, reason}
 ##   buy(id, save) -> {ok, reason}         (mutates `save` in place on success)
 ##   aggregate_effects(save) -> Dictionary
-##   validate() -> Array[String]           (empty == data is legal)
+##   validate_data() -> Array[String]        (schema + structural only; safe
+##                                            against an exported build — see
+##                                            its own doc comment. This is
+##                                            what main_menu.gd's three-way
+##                                            start gate calls, P2b)
+##   validate_translations() -> Array[String] (dev-time only: strings.csv vs.
+##                                             compiled .translation)
+##   validate() -> Array[String]           (validate_data() + validate_translations();
+##                                          kept for tests/dev tooling that want
+##                                          "is everything legal" in one call)
 ##
 ## This module deliberately does NOT depend on EventDB — it re-implements
 ## the same JSON-load-and-validate discipline (self-contained on purpose,
@@ -126,11 +135,17 @@ func aggregate_effects(save: Dictionary) -> Dictionary:
 	return out
 
 
-## Validates the loaded skill tree. Includes any load-time errors
-## (malformed entries dropped while reading skill_tree.json — nothing is
-## silently discarded). Returns an array of human-readable error strings;
-## empty == legal.
-func validate() -> Array:
+## Validates schema + structural rules only (id uniqueness/load errors,
+## requires targets exist, no cycle in the requires graph, effect.op
+## whitelist, cost/value are integers in range) — NEVER reads translations/
+## strings.csv, so this is safe to call against a real exported build. This
+## is what main_menu.gd's three-way start gate calls (see that scene's doc
+## comment) — mirrors EventDB.validate_data()'s exact split rationale
+## (HeirloomVault.validate_data()'s doc comment has the same explanation,
+## this module's split was added at the same time, for the same reason).
+## Includes any load-time errors. Returns an array of human-readable error
+## strings; empty == legal.
+func validate_data() -> Array:
 	_load()
 	var errors: Array = []
 	errors.append_array(_load_errors)
@@ -163,7 +178,27 @@ func validate() -> Array:
 		_validate_effect(errors, where, node.get("effect", null))
 
 	_validate_no_cycles(errors)
+	return errors
+
+
+## Validates translation completeness: name_key/desc_key sets against
+## translations/strings.csv (dev-time only — see validate_data()'s doc
+## comment for why). Returns an array of human-readable error strings;
+## empty == legal.
+func validate_translations() -> Array:
+	_load()
+	var errors: Array = []
 	TranslationCheck.validate_keys(_collect_translation_keys(), errors)
+	return errors
+
+
+## Union of validate_data() and validate_translations() for callers that
+## want "is everything legal" in one call (tests, dev tooling). Production
+## code should reach for validate_data() specifically — see its doc comment
+## for why main_menu.gd's start gate must never depend on this wider check.
+func validate() -> Array:
+	var errors := validate_data()
+	errors.append_array(validate_translations())
 	return errors
 
 
