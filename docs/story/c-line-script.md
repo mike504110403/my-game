@@ -27,8 +27,9 @@ art: 霧中街道，行人成剪影，雜貨行櫥窗透出黃光
 zh: 灰澳的街道在霧裡只剩輪廓。行人放慢腳步繞開你，像繞開一灘水。只有雜貨行的燈還亮著。
 en: Grey Cove's streets are outlines in the fog. Passers-by slow and curve around you the way one avoids standing water. Only the chandlery's light is on.
 - a) 進雜貨行 / Enter the chandlery → goto ev_chandlery
-- b) 攔住一個行人 / Stop one of the walkers → san:-2, flag:heard_singing, goto ev_inn
+- b) 攔住一個行人 / Stop one of the walkers → san:-2, flag:heard_singing, goto ev_followed（v1.1 改接：回旅店路上被跟蹤，危機事件自會收回 ev_inn）
 - c) 跟著繞開你的人走 / Follow the ones avoiding you 【san_max:20 洞見】→ flag:knows_procession_route, goto ev_church
+- d) 進打烊前的酒館 / Slip into the tavern before it closes → goto ev_barkeep（v1.1 新增入口）
 
 ### 4. ev_chandlery（雜貨行・支線）
 art: 貨架擁擠的雜貨行，櫃檯下壓著泛黃船班表
@@ -36,7 +37,7 @@ zh: 雜貨行老闆娘的笑容練習過。船班表壓在櫃檯玻璃下，回�
 en: The chandler's smile is a rehearsed one. Under the counter glass lies the ferry timetable; the return column has been scored out by a fingernail.
 - a) 買威士忌 / Buy whiskey → item:whiskey, goto ev_streets2_hub? （轉錄注：goto ev_church）
 - b) 買回程船票 / Buy a return ticket → item:ferry_ticket, san:+2, goto ev_church
-- c) 問被劃掉的船班 / Ask about the scored-out column → san:-4, flag:no_way_back, goto ev_church
+- c) 問被劃掉的船班 / Ask about the scored-out column → san:-4, flag:no_way_back, goto ev_mob（v1.1 改接：問了不該問的，出門就被圍堵）
 
 ### 5. ev_room7（七號房・主幹）【樣卡#07 定稿】【requires: item:brass_key（無鑰匙不出現——由 goto 結構保證，轉錄注：僅 ev_inn 各選項可達】
 art: 過分整潔的房間，枕頭下露出半本日記
@@ -55,6 +56,7 @@ en: The church sits above the town, half its tower down, never mended. A white r
 - a) 推門進去 / Push inside → goto ev_crypt
 - b) 繞到墓園 / Circle to the graveyard → goto ev_graveyard
 - c) 下坡往潮間帶 / Down to the tideline → goto ev_tidal_stairs
+- d) 天黑了，回鎮上 / Night falls — back into town 【requires flag:seen_truth】→ goto ev_procession（v1.1 新增：二幕收束點，見過真相後夜歸必遇遊行）
 
 ### 7. ev_crypt（教堂地下室・支線）
 art: 地下室石階，鹽畫的環狀符號，燭淚成堆
@@ -79,12 +81,13 @@ en: The ebb has surrendered a stair of black stone, running down into the sea. I
 - a) 沿階而下 / Descend → goto ev_wreck
 - b) 記下潮汐時間再走 / Note the tide and leave → flag:knows_tide, goto ev_church
 - c) 在階上等到漲潮 / Wait on the stair for the flood 【san_max:20 洞見】→ san:-5, flag:watcher_met, goto ev_watcher
+- d) 沿退潮線找那間鹽殼歪屋 / Follow the tideline to the salt-crusted hut → goto ev_witch（v1.1 新增入口：女巫住退潮線以下，見骨架）
 
 ### 10. ev_wreck（藤壺殘骸・支線）
 art: 卡在礁石間的小漁船殘骸，整片藤壺覆殼，船名牌半毀
 zh: 一艘小漁船卡在礁縫裡，船身覆滿藤壺，厚得像鎧甲。船名牌只剩三個字母。你妹妹的信裡提過這艘船——她說她付錢搭它出過海。
 en: A small fishing boat is wedged in the reef, armoured thick with barnacles. Three letters left on the nameplate. Your sister's letter mentioned this boat — she paid its owner to take her out.
-- a) 撬開船艙 / Pry open the cabin → hp:-6, flag:seen_truth, goto ev_tidal_stairs
+- a) 撬開船艙 / Pry open the cabin → hp:-6, flag:seen_truth, goto ev_tide_trap（v1.1 改接：撬艙耗時，漲潮把你困在階上）
 - b) 抄下殘存的字母 / Copy the letters → flag:boat_name, goto ev_tidal_stairs
 - c) 潮聲裡聽出敲擊的節奏 / Hear the knocking under the tide 【san_max:15 洞見】→ san:-6, flag:heard_knocking, goto ev_tidal_stairs
 
@@ -218,7 +221,8 @@ en: There is an eighth notice on the wall now. You know the face in the photogra
 
 ## 轉錄注意事項（給實作工人）
 1. `requires item:X 消耗` = requires{item:X} + effects{remove_item:X}；`requires flag` 照 schema。
-2. ev_procession/ev_rite/ev_shore_night 有 4 選項——schema 允許（brief 寫 2~3 為常態，4 為上限特例），若 validate 有 3 上限限制先回報。
+2. ev_procession/ev_rite/ev_shore_night，以及 v1.1 接線後的 ev_streets/ev_church/ev_tidal_stairs，共 6 事件有 4 選項——schema 允許（brief 寫 2~3 為常態，4 為上限特例），若 validate 有 3 上限限制先回報。
 3. 起點事件 = ev_dock（events.json 第一筆）。P1 佔位 5 事件全數替換，ev_madness_onset 保留 id 但文案全新。
 4. 可達性守護要重跑並更新：三結局從預設開局可達、ending_calm 最短路徑會變長（預期 ≥6），洞見 5 處中至少一處在窮舉內可見。
-5. SAN 經濟總帳見骨架文件；graveyard 的 san:+5 與 room7 的 san:+10 是僅有的回復點。
+5. SAN 經濟總帳見骨架文件；主線回復點共三處：graveyard.c +5、room7.c +10、chandlery.b +2（船票小確幸，v1.1 更正——舊注「僅有兩處」過時）。ev_mad_streets.a +3 在發狂線內僅具敘事意義，不入總帳。
+6. **v1.1 接線修訂（2026-08-06，孤兒事件歸圖）**：witch/barkeep/followed/procession/tide_trap/mob 六事件原無入口。新增入口三處（streets.d→barkeep、tidal_stairs.d→witch、church.d→procession【requires seen_truth，二幕收束點】）、改接三處（streets.b→followed、chandlery.c→mob、wreck.a→tide_trap，效果不變僅換 goto）。三幕入口自此可達：procession/mob/tide_trap 是通往 shore_night／sea_cave 的橋。
