@@ -80,6 +80,16 @@ func _load_background() -> void:
 ## translated names), or "" if this instance already settled (a re-entrant
 ## _ready() call shows nothing rather than re-announcing/re-computing the
 ## same result, since only the first call's text is ever produced).
+##
+## ★ review fix F2: SaveStore.save()'s return value used to be discarded —
+## a write failure (disk full, permission denied, ...) would still mark
+## `_last_settled_instance_id` and show the player a "+N" summary for
+## points that were never actually persisted, with no way to retry (the
+## double-settlement guard would then permanently skip this run instance).
+## On a save failure this now leaves `_last_settled_instance_id` untouched
+## (a later _ready() call for the SAME still-unsettled instance will retry
+## settlement from scratch) and shows a failure message instead of a
+## fabricated summary.
 func _settle_once(state: EventState, ending_id: String) -> String:
 	if state.get_instance_id() == _last_settled_instance_id:
 		return ""
@@ -87,9 +97,11 @@ func _settle_once(state: EventState, ending_id: String) -> String:
 	var store := SaveStore.new() if _test_save_path == "" else SaveStore.new(_test_save_path)
 	var save := store.load()
 	var result: Dictionary = RunSettlement.settle(state.encounter_count(), ending_id, save)
-	store.save(save)
-	_last_settled_instance_id = state.get_instance_id()
+	if not store.save(save):
+		push_error("Ending: SaveStore.save() failed after settling this run — not marking it settled, so it can be retried")
+		return tr("ui.ending.save_failed")
 
+	_last_settled_instance_id = state.get_instance_id()
 	return _format_settlement_text(result)
 
 

@@ -849,7 +849,7 @@ func _test_peek_summary_never_reveals_transition_target(check: Callable) -> void
 	var summary: Dictionary = result.get("summary", {})
 	check.call(not summary.has("target"), "peek() summary carries no 'target' key at all")
 	for value in summary.values():
-		check.call(String(value) != "ev_alley", "peek() summary never leaks the actual goto target id ('ev_alley') through any field")
+		check.call(str(value) != "ev_alley", "peek() summary never leaks the actual goto target id ('ev_alley') through any field")
 
 
 func _test_peek_rejected_after_run_ended(check: Callable) -> void:

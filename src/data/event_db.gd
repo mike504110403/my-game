@@ -93,6 +93,7 @@ const UI_TRANSLATION_KEYS: Array[String] = [
 	"ui.ending.back",
 	"ui.ending.memory_gained",
 	"ui.ending.new_heirloom",
+	"ui.ending.save_failed",
 	"ui.main_menu.reincarnate",
 	"ui.meta.title",
 	"ui.meta.memory_points",
@@ -102,13 +103,13 @@ const UI_TRANSLATION_KEYS: Array[String] = [
 	"ui.meta.vault_title",
 	"ui.meta.node_cost",
 	"ui.meta.node_status_purchased",
-	"ui.meta.node_status_available",
 	"ui.meta.node_status_locked",
 	"ui.meta.heirloom_unknown",
 	"ui.meta.equip",
 	"ui.meta.unequip",
 	"ui.meta.equip_denied_no_free_slots",
 	"ui.meta.equip_denied_already_equipped",
+	"ui.meta.save_failed",
 ]
 
 var _events: Dictionary = {}

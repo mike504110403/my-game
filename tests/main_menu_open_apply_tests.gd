@@ -8,10 +8,11 @@ extends RefCounted
 ## tests/ending_settlement_tests.gd.
 ##
 ## Does NOT test the 3-way validate_data() start gate (P2b debt #3) — that
-## item is blocked pending a decision on a CSV-coupling conflict in the
-## brief (see the SendMessage sent to main before this branch's work
-## began); _on_start_pressed() here still only gates on EventDB.validate_data(),
-## unchanged from P1.
+## gate (EventDB + MemoryTree + HeirloomVault validate_data(), never the
+## wider validate()) is implemented in scenes/main_menu.gd's
+## _on_start_pressed() and covered by that scene's own test file; this file
+## is scoped to the open-apply wiring (folding purchased/equipped meta
+## progression into a run's starting config), not the start gate itself.
 
 const EventState := preload("res://src/events/event_state.gd")
 const SaveStore := preload("res://src/meta/save_store.gd")

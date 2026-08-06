@@ -37,6 +37,15 @@ var _tree: MemoryTree
 var _vault: HeirloomVault
 var _save: Dictionary
 
+## ★ review fix F2: id of the tree node / heirloom whose SaveStore.save()
+## call just failed (buy/equip/unequip each set this right before calling
+## _refresh()), or "" the rest of the time. _rebuild_tree_list()/
+## _rebuild_vault_list() check this to show a failure message on that one
+## row instead of the button text their normal status logic would compute
+## — and clear it the moment they've shown it, so it never survives past
+## the single _refresh() call that reports the failure.
+var _save_failed_id := ""
+
 
 func _ready() -> void:
 	_load_background()
@@ -96,6 +105,10 @@ func _rebuild_tree_list() -> void:
 		else:
 			buy_button.text = tr("ui.meta.node_status_locked")
 			buy_button.disabled = true
+
+		if id == _save_failed_id:
+			buy_button.text = tr("ui.meta.save_failed")
+			_save_failed_id = ""
 		row.add_child(buy_button)
 
 		_tree_list.add_child(row)
@@ -136,6 +149,10 @@ func _rebuild_vault_list() -> void:
 					action_button.text = _equip_denied_text(String(check.get("reason", "")))
 					action_button.disabled = true
 
+		if id == _save_failed_id:
+			action_button.text = tr("ui.meta.save_failed")
+			_save_failed_id = ""
+
 		row.add_child(info_label)
 		row.add_child(action_button)
 		_vault_list.add_child(row)
@@ -153,6 +170,14 @@ func _equip_denied_text(reason: String) -> String:
 	return tr("ui.meta.equip_denied_no_free_slots")
 
 
+## ★ review fix F2: MemoryTree.buy() mutates `_save` in memory (deducting
+## points, marking purchased) BEFORE this ever touches disk — a SaveStore
+## write failure after that point used to be silently discarded, leaving
+## the UI showing a purchase that was never actually persisted (a later
+## reload would revert it, but the player had no way to know that until
+## then). On a save failure, `_save` is reloaded from disk (discarding the
+## in-memory mutation MemoryTree.buy() just made) so the refreshed UI
+## matches what's actually on disk, and that row shows a failure message.
 func _on_buy_pressed(id: String, button: Button) -> void:
 	button.disabled = true
 	SFX.play("click")
@@ -160,10 +185,16 @@ func _on_buy_pressed(id: String, button: Button) -> void:
 	if not result.get("ok", false):
 		push_error("MemoryTree.buy(%s) failed: %s" % [id, str(result.get("reason", ""))])
 		return
-	_store.save(_save)
+	if not _store.save(_save):
+		push_error("MemoryTree.buy(%s): SaveStore.save() failed, reverting in-memory state to match disk" % id)
+		_save = _store.load()
+		_save_failed_id = id
+		_refresh()
+		return
 	_refresh()
 
 
+## See _on_buy_pressed()'s doc comment — same save-failure discipline.
 func _on_equip_pressed(id: String, slots: int, button: Button) -> void:
 	button.disabled = true
 	SFX.play("click")
@@ -171,10 +202,16 @@ func _on_equip_pressed(id: String, slots: int, button: Button) -> void:
 	if not result.get("ok", false):
 		push_error("HeirloomVault.equip(%s) failed: %s" % [id, str(result.get("reason", ""))])
 		return
-	_store.save(_save)
+	if not _store.save(_save):
+		push_error("HeirloomVault.equip(%s): SaveStore.save() failed, reverting in-memory state to match disk" % id)
+		_save = _store.load()
+		_save_failed_id = id
+		_refresh()
+		return
 	_refresh()
 
 
+## See _on_buy_pressed()'s doc comment — same save-failure discipline.
 func _on_unequip_pressed(id: String, button: Button) -> void:
 	button.disabled = true
 	SFX.play("click")
@@ -182,7 +219,12 @@ func _on_unequip_pressed(id: String, button: Button) -> void:
 	if not result.get("ok", false):
 		push_error("HeirloomVault.unequip(%s) failed: %s" % [id, str(result.get("reason", ""))])
 		return
-	_store.save(_save)
+	if not _store.save(_save):
+		push_error("HeirloomVault.unequip(%s): SaveStore.save() failed, reverting in-memory state to match disk" % id)
+		_save = _store.load()
+		_save_failed_id = id
+		_refresh()
+		return
 	_refresh()
 
 

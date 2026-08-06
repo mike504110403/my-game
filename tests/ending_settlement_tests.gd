@@ -19,6 +19,7 @@ func run(check: Callable) -> void:
 	_test_settlement_persists_and_shows_summary_on_first_ready(check)
 	_test_reentrant_ready_does_not_double_settle(check)
 	_test_a_new_run_instance_still_settles_independently(check)
+	_test_settlement_save_failure_does_not_mark_settled_and_allows_retry(check)
 
 
 func _make_path() -> String:
@@ -165,3 +166,57 @@ func _test_a_new_run_instance_still_settles_independently(check: Callable) -> vo
 	Ending._test_save_path = ""
 	Ending._last_settled_instance_id = -1
 	_cleanup(path)
+
+
+## ★ review fix F2 acceptance criterion: a SaveStore.save() failure after
+## RunSettlement.settle() has already computed the result must not (a) mark
+## this run instance settled, or (b) show a fabricated "+N" summary for
+## points that were never actually persisted.
+##
+## Fault injection here can't reuse meta_save_store_tests.gd's own
+## `_debug_tmp_open_mode` seam directly the way meta_screen_tests.gd's new
+## failure-path tests do: unlike meta.gd's `_store`, ending.gd's
+## _settle_once() builds and discards its SaveStore entirely within a
+## single _ready() call, so there is no live instance to reach in and flip
+## a debug flag on before save() runs. Instead this points
+## `_test_save_path` at a path whose parent directory genuinely does not
+## exist — verified directly against Godot 4.7.1: FileAccess.open() for
+## write on such a path returns a null handle (error 7 / ERR_FILE_BAD_PATH)
+## — which drives SaveStore.save() into its own real `f == null`
+## early-return-false branch through actual engine behavior, not a mock.
+## The path is a dynamically constructed nonexistent directory, not a
+## constant standing in for "always fails" — a fixed run's real assembled
+## SaveStore.save() call is the thing that fails.
+func _test_settlement_save_failure_does_not_mark_settled_and_allows_retry(check: Callable) -> void:
+	_path_counter += 1
+	var missing_dir_path := "user://test_ending_settlement_missing_%d_%d/save.json" % [Time.get_ticks_usec(), _path_counter]
+	Ending._test_save_path = missing_dir_path
+	Ending._last_settled_instance_id = -1
+
+	var state := _state_at_ending_calm()
+	EventState.active = state
+	var instance := _instantiate_ending()
+
+	var settlement_label: Label = instance.get_node("Layout/SettlementLabel")
+	check.call(settlement_label.text == tr("ui.ending.save_failed"), "a settlement SaveStore.save() failure shows the save-failure message, not a phantom '+N' summary (got: '%s')" % settlement_label.text)
+	check.call(not FileAccess.file_exists(missing_dir_path), "nothing was persisted to the (nonexistent-parent) save path after the failed save")
+	check.call(Ending._last_settled_instance_id != state.get_instance_id(), "a failed settlement save does NOT mark this run instance as settled, preserving the chance to retry")
+
+	# Retry: point at a real, working path and re-enter the SAME scene
+	# instance's _ready() against the SAME (still-unsettled) EventState —
+	# this is only meaningful because _last_settled_instance_id was never
+	# set above.
+	var retry_path := _make_path()
+	_cleanup(retry_path)
+	Ending._test_save_path = retry_path
+	instance.propagate_call("_ready")
+
+	check.call(settlement_label.text.find("+11") != -1, "retrying the same run instance after fixing the save path settles normally and shows the earned points")
+	var reloaded := SaveStore.new(retry_path).load()
+	check.call(int(reloaded.get("memory_points", -1)) == 11, "the retried settlement persists to the working path")
+
+	_free(instance)
+	EventState.active = null
+	Ending._test_save_path = ""
+	Ending._last_settled_instance_id = -1
+	_cleanup(retry_path)

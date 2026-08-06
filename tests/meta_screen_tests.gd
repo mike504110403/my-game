@@ -30,6 +30,9 @@ func run(check: Callable) -> void:
 	_test_equip_persists_and_shows_unequip(check)
 	_test_unequip_persists_and_shows_equip_again(check)
 	_test_equip_denied_when_slots_full(check)
+	_test_buy_save_failure_reverts_state_and_shows_failure(check)
+	_test_equip_save_failure_reverts_state_and_shows_failure(check)
+	_test_unequip_save_failure_reverts_state_and_shows_failure(check)
 
 
 func _make_path() -> String:
@@ -52,6 +55,12 @@ func _write_save(path: String, overrides: Dictionary) -> void:
 	for key in overrides.keys():
 		data[key] = overrides[key]
 	store.save(data)
+
+
+func _write_raw(path: String, content: String) -> void:
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	f.store_string(content)
+	f.close()
 
 
 func _root() -> Node:
@@ -97,6 +106,18 @@ func _test_smoke_fresh_save(check: Callable) -> void:
 	var tree_list: VBoxContainer = instance.get_node("Layout/ScrollContainer/ContentVBox/TreeList")
 	check.call(tree_list.get_child_count() == 12, "meta.tscn: tree list shows all 12 skill-tree nodes (got %d)" % tree_list.get_child_count())
 
+	# ★ review fix F6: the BackButton check above is a fixed, short string —
+	# it passes regardless of any real content, so it never actually guards
+	# against overflow. The genuine overflow risk is _rebuild_tree_list()'s
+	# info Label leaf nodes (a "name — desc" string concatenation built
+	# from skill_tree.json's real, variable-length content, with no
+	# autowrap), so that's where the layout guard that can actually go red
+	# belongs.
+	for row in tree_list.get_children():
+		var info_label: Label = (row as HBoxContainer).get_child(0)
+		var label_min_size: Vector2 = info_label.get_combined_minimum_size()
+		check.call(label_min_size.x <= VIEWPORT_SIZE.x, "meta.tscn layout guard (info Label leaf node): '%s' combined_minimum_size.x (%s) fits viewport width (%s)" % [info_label.text, label_min_size.x, VIEWPORT_SIZE.x])
+
 	var vault_list: VBoxContainer = instance.get_node("Layout/ScrollContainer/ContentVBox/VaultList")
 	check.call(vault_list.get_child_count() == 3, "meta.tscn: vault list shows all 3 heirlooms (got %d)" % vault_list.get_child_count())
 
@@ -104,14 +125,14 @@ func _test_smoke_fresh_save(check: Callable) -> void:
 	_cleanup(path)
 
 
-## body_1 (cost 8, no requires) vs. body_2 (cost 12, requires body_1) vs. a
-## purchased node, exercised against a save with 8 points and body_1 already
-## bought: body_1 -> purchased/disabled, body_2 -> locked/disabled
-## (requires_not_met even though cost alone would be affordable at 8 pts...
-## actually insufficient anyway at 0 remaining pts, but requires_not_met
-## fires first), mind_1 (cost 8, no requires) -> buyable/enabled since 0
-## points remain after body_1 — use a save with enough points for a clean
-## three-way split instead.
+## Three-way split of tree-row statuses, against a save with 8 points and
+## body_1 already purchased (seeded directly into the fixture, not bought
+## during the test — so all 8 points remain available):
+##   - body_1 (purchased): disabled, shows "Purchased".
+##   - body_2 (cost 12, requires body_1 — prerequisite met): still disabled,
+##     because its cost (12) exceeds the 8 available points
+##     (insufficient_points, not requires_not_met).
+##   - mind_1 (cost 8, no requires): enabled/buyable, exactly affordable.
 func _test_tree_row_statuses(check: Callable) -> void:
 	var path := _make_path()
 	_cleanup(path)
@@ -126,7 +147,7 @@ func _test_tree_row_statuses(check: Callable) -> void:
 
 	var body_2_row := _find_tree_row(instance, nodes_order.find("body_2"))
 	var body_2_button: Button = body_2_row.get_child(1)
-	check.call(body_2_button.disabled, "body_2 (requires body_1, but 0 points remain after affording it) shows a disabled/locked button")
+	check.call(body_2_button.disabled, "body_2 (requires body_1, met, but its cost 12 exceeds the 8 available points) shows a disabled/locked button")
 
 	var mind_1_row := _find_tree_row(instance, nodes_order.find("mind_1"))
 	var mind_1_button: Button = mind_1_row.get_child(1)
@@ -287,6 +308,115 @@ func _test_equip_denied_when_slots_full(check: Callable) -> void:
 
 	check.call(action_button.disabled, "pallid_mask (owned, unequipped, but slots full) shows a disabled action")
 	check.call(action_button.text == tr("ui.meta.equip_denied_no_free_slots"), "the disabled action shows the 'no free slots' denial reason, not a generic/blank label")
+
+	_free(instance)
+	_cleanup(path)
+
+
+## ★ review fix F2 acceptance criterion (buy path): MemoryTree.buy() mutates
+## `_save` in memory (deducting points, marking purchased) BEFORE any disk
+## write happens. If the subsequent SaveStore.save() fails, the UI must not
+## keep showing that phantom purchase — it must revert to what's actually
+## on disk and show a failure message.
+##
+## Fault injection reuses meta_save_store_tests.gd's own
+## `_debug_tmp_open_mode = FileAccess.READ` seam (forces a genuine engine
+## I/O error out of FileAccess — the store's write handle is opened
+## READ-only so store_string() genuinely fails inside the engine, not a
+## faked boolean) against the SCENE's own live `_store` instance — real
+## scene, real SaveStore, real assembled write path. Not a hardcoded
+## always-false stand-in: the pre-existing 8-point save on disk is left
+## completely untouched by the failed write (see save_store.gd's own doc
+## comment — a write error never touches the real target path, only the
+## discarded .tmp sibling), so this test's assertions can check the ACTUAL
+## content that survived, not an assumption.
+func _test_buy_save_failure_reverts_state_and_shows_failure(check: Callable) -> void:
+	var path := _make_path()
+	_cleanup(path)
+	_write_save(path, {"memory_points": 8})
+
+	var instance := _instantiate_meta(path)
+	var nodes_order := ["body_1", "body_2", "body_3", "body_4", "mind_1", "mind_2", "mind_3", "mind_4", "reinc_1", "reinc_2", "reinc_3", "reinc_4"]
+	var body_1_row := _find_tree_row(instance, nodes_order.find("body_1"))
+	var body_1_button: Button = body_1_row.get_child(1)
+
+	var typed: Meta = instance
+	_write_raw(path + ".tmp", "PRESEEDED_SO_READ_OPEN_SUCCEEDS")
+	typed._store._debug_tmp_open_mode = FileAccess.READ
+
+	instance.call("_on_buy_pressed", "body_1", body_1_button)
+
+	var reloaded := SaveStore.new(path).load()
+	check.call(int(reloaded.get("memory_points", -1)) == 8, "a failed buy save leaves the on-disk save untouched (still 8, not deducted)")
+	check.call(not bool((reloaded.get("purchased", {}) as Dictionary).get("body_1", false)), "a failed buy save leaves body_1 unpurchased on disk")
+
+	var refreshed_row := _find_tree_row(instance, nodes_order.find("body_1"))
+	var refreshed_button: Button = refreshed_row.get_child(1)
+	check.call(refreshed_button.text == tr("ui.meta.save_failed"), "after a failed buy save, the row's button shows the save-failure message instead of a phantom 'purchased'/'buy' state (got: '%s')" % refreshed_button.text)
+
+	var memory_label: Label = instance.get_node("Layout/StatsRow/MemoryPointsLabel")
+	check.call(memory_label.text.find("8") != -1, "after a failed buy save, the memory points label still shows the pre-purchase amount (8), matching disk")
+
+	_free(instance)
+	_cleanup(path)
+
+
+## See _test_buy_save_failure_reverts_state_and_shows_failure()'s doc
+## comment — same fault-injection mechanism and same acceptance criterion,
+## exercised against the equip path.
+func _test_equip_save_failure_reverts_state_and_shows_failure(check: Callable) -> void:
+	var path := _make_path()
+	_cleanup(path)
+	_write_save(path, {"heirlooms": ["pallid_mask"]})
+
+	var instance := _instantiate_meta(path)
+	var item_order := ["pallid_mask", "grave_frost", "spiral_sigil"]
+	var row := _find_vault_row(instance, item_order.find("pallid_mask"))
+	var action_button: Button = row.get_child(1)
+
+	var typed: Meta = instance
+	_write_raw(path + ".tmp", "PRESEEDED_SO_READ_OPEN_SUCCEEDS")
+	typed._store._debug_tmp_open_mode = FileAccess.READ
+
+	instance.call("_on_equip_pressed", "pallid_mask", 1, action_button)
+
+	var reloaded := SaveStore.new(path).load()
+	check.call(not (reloaded.get("equipped", []) as Array).has("pallid_mask"), "a failed equip save leaves the on-disk save untouched (pallid_mask still not equipped)")
+
+	var refreshed_row := _find_vault_row(instance, item_order.find("pallid_mask"))
+	var refreshed_button: Button = refreshed_row.get_child(1)
+	check.call(refreshed_button.text == tr("ui.meta.save_failed"), "after a failed equip save, the row's action button shows the save-failure message instead of a phantom 'Unequip' state (got: '%s')" % refreshed_button.text)
+
+	_free(instance)
+	_cleanup(path)
+
+
+## See _test_buy_save_failure_reverts_state_and_shows_failure()'s doc
+## comment — same fault-injection mechanism and same acceptance criterion,
+## exercised against the unequip path.
+func _test_unequip_save_failure_reverts_state_and_shows_failure(check: Callable) -> void:
+	var path := _make_path()
+	_cleanup(path)
+	_write_save(path, {"heirlooms": ["pallid_mask"], "equipped": ["pallid_mask"]})
+
+	var instance := _instantiate_meta(path)
+	var item_order := ["pallid_mask", "grave_frost", "spiral_sigil"]
+	var row := _find_vault_row(instance, item_order.find("pallid_mask"))
+	var action_button: Button = row.get_child(1)
+	check.call(action_button.text == tr("ui.meta.unequip"), "unequip-failure setup: row starts showing 'Unequip'")
+
+	var typed: Meta = instance
+	_write_raw(path + ".tmp", "PRESEEDED_SO_READ_OPEN_SUCCEEDS")
+	typed._store._debug_tmp_open_mode = FileAccess.READ
+
+	instance.call("_on_unequip_pressed", "pallid_mask", action_button)
+
+	var reloaded := SaveStore.new(path).load()
+	check.call((reloaded.get("equipped", []) as Array).has("pallid_mask"), "a failed unequip save leaves the on-disk save untouched (pallid_mask still equipped)")
+
+	var refreshed_row := _find_vault_row(instance, item_order.find("pallid_mask"))
+	var refreshed_button: Button = refreshed_row.get_child(1)
+	check.call(refreshed_button.text == tr("ui.meta.save_failed"), "after a failed unequip save, the row's action button shows the save-failure message instead of a phantom 'Equip' state (got: '%s')" % refreshed_button.text)
 
 	_free(instance)
 	_cleanup(path)
