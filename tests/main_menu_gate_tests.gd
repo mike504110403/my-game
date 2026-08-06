@@ -125,6 +125,18 @@ func _test_gate_survives_skill_tree_translations_only_errors(check: Callable) ->
 	check.call(tree.validate_data().is_empty(), "skill_tree translations-only setup: MemoryTree.validate_data() stays clean against the fixture (schema-legal, keys not in strings.csv)")
 	check.call(not tree.validate_translations().is_empty(), "skill_tree translations-only setup: MemoryTree.validate_translations() reports the untranslated keys")
 
+	## Union contract guard: validate() must be validate_data() + validate_translations()
+	## appended, never just the former. Nothing else in the suite catches a
+	## silently-dropped union (real skill_tree.json's translations are complete
+	## today, so meta_translation_check_tests.gd's real-data validate() smoke
+	## stays green either way) — this fixture is the one place validate_data()
+	## is empty AND validate_translations() is non-empty, so it's the only
+	## case that can actually distinguish "validate() is the union" from
+	## "validate() is just validate_data()". Added per main's review-chain
+	## catch: P3 will pour in many new keys, and this dev-time translation-
+	## completeness backstop must not be able to silently regress.
+	check.call(not tree.validate().is_empty(), "skill_tree translations-only setup: MemoryTree.validate() (the validate_data()+validate_translations() union) still reports the untranslated keys — the union must never silently drop validate_translations()'s errors")
+
 	MainMenu._test_skill_tree_path = path
 	_press_start()
 	check.call(EventState.active != null, "three-way gate: Start survives skill_tree translations-only errors (the gate must call MemoryTree.validate_data(), not validate())")
