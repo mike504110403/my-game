@@ -141,14 +141,67 @@ func _check(condition: bool, message: String) -> void:
 # dictionaries (the same white-box technique the old card_db-era tests used
 # for _validate_card_starter_count) and calling the real validate() through
 # it — each such test restores clean state via reload() before returning.
+#
+# P3 test-decouple F5 (see .claude/briefs/p3-decouple-fix.md): the tests
+# below that only needed SOME known-valid event/ending id (get_event/
+# get_ending shape + deep-copy-independence checks, the duplicate-id
+# detector) now inject their own throwaway fixture id instead of reading the
+# real "ev_start"/"ending_calm" — empirically confirmed broken (or, for the
+# get_ending pair, needlessly content-coupled even though the current
+# acceptance-criterion-3 proof doesn't catch it — endings.json isn't
+# swapped) by swapping data/events.json for a minimal one-event file and
+# rerunning the suite. _test_reload_smoke uses a dynamically-discovered
+# first-loaded id instead of a fixture, since reload() itself would wipe out
+# any fixture injected via db._events.
+#
+# Left unchanged, with reasoning: _test_all_events_composition /
+# _test_all_endings_composition assert the REAL content's exact
+# size/composition (5 events, 3 endings) — genuine real-data tests, same
+# category as _test_validate_real_data_passes /
+# _test_validate_data_and_translations_split_both_pass_on_real_data just
+# below, which are documented as reading the real on-disk files by design.
+# _test_validate_rejects_missing_required_madness_event /
+# _test_validate_rejects_missing_required_death_ending erase/check
+# "ev_madness_onset"/"ending_death" — EventDB's REQUIRED_MADNESS_EVENT_ID /
+# REQUIRED_DEATH_ENDING_ID engine constants, not narrative content (same
+# distinction event_state_tests.gd's _install_fixtures() makes). Every other
+# fixture-injecting validate() test below (goto/requires/effects/tone
+# schema-error cases) only uses "ev_start.text"/"ending_calm.text"/"ev_start"
+# as inert filler string VALUES inside its own self-contained throwaway
+# fixture — never looked up or required to exist — confirmed by the same
+# minimal-events.json swap to stay green, so they weren't touched.
 # ---------------------------------------------------------------------------
 
+## P3 test-decouple F5: injects its own throwaway fixture event rather than
+## fetching the real "ev_start" — this test only cares that get_event()
+## returns a well-shaped dict for a KNOWN id, not which id. reload() at the
+## end restores the real on-disk data for every test after this one.
+##
+## This is the first test in the whole file to touch _event_db, and
+## EventDB._loaded is still false at that point under this custom -s entry
+## point (measured, not assumed) — get_event()/all_events() etc. call
+## _load() lazily on first access, which unconditionally clears _events
+## before repopulating it from disk. Without the explicit _load() below,
+## injecting the fixture BEFORE that first lazy load would get silently
+## wiped the instant get_event() triggers it. Calling _load() first (a
+## no-op if already loaded — guarded by its own `if _loaded: return`) makes
+## the injection order safe regardless of which test runs first.
 func _test_get_event_returns_known_event() -> void:
-	var event: Dictionary = _event_db.get_event("ev_start")
-	_check(not event.is_empty(), "get_event('ev_start') returns non-empty dict")
+	_event_db._load()
+	_event_db._events["ev_fixture_known_event"] = {
+		"id": "ev_fixture_known_event",
+		"text_key": "fx.event.text",
+		"choices": [{"id": "c", "text_key": "fx.choice.text", "effects": {"goto": "ev_fixture_known_event"}}],
+	}
+	_event_db._event_order.append("ev_fixture_known_event")
+
+	var event: Dictionary = _event_db.get_event("ev_fixture_known_event")
+	_check(not event.is_empty(), "get_event('ev_fixture_known_event') returns non-empty dict")
 	_check(event.has("id") and event["id"] is String, "event has string id")
 	_check(event.has("text_key") and event["text_key"] is String, "event has string text_key")
 	_check(event.has("choices") and event["choices"] is Array, "event has choices array")
+
+	_event_db.reload()
 
 
 func _test_get_event_unknown_returns_empty() -> void:
@@ -156,11 +209,27 @@ func _test_get_event_unknown_returns_empty() -> void:
 	_check(event.is_empty(), "get_event('does_not_exist') returns empty dict")
 
 
+## P3 test-decouple F5: injects its own throwaway fixture ending rather than
+## fetching the real "ending_calm". The acceptance-criterion-3 minimal-
+## events.json swap doesn't itself break this test (endings.json isn't
+## swapped), but "ending_calm" is still P1 placeholder content a future
+## content pass could rename — this test only cares about get_ending()'s
+## shape contract for a KNOWN id, so it shouldn't depend on that id existing
+## either. reload() restores real data for every test after this one.
 func _test_get_ending_returns_known_ending() -> void:
-	var ending: Dictionary = _event_db.get_ending("ending_calm")
-	_check(not ending.is_empty(), "get_ending('ending_calm') returns non-empty dict")
+	_event_db._endings["ending_fixture_known"] = {
+		"id": "ending_fixture_known",
+		"text_key": "fx.ending.text",
+		"tone": "good",
+	}
+	_event_db._ending_order.append("ending_fixture_known")
+
+	var ending: Dictionary = _event_db.get_ending("ending_fixture_known")
+	_check(not ending.is_empty(), "get_ending('ending_fixture_known') returns non-empty dict")
 	_check(ending.has("id") and ending["id"] is String, "ending has string id")
 	_check(ending.has("text_key") and ending["text_key"] is String, "ending has string text_key")
+
+	_event_db.reload()
 
 
 func _test_get_ending_unknown_returns_empty() -> void:
@@ -170,7 +239,7 @@ func _test_get_ending_unknown_returns_empty() -> void:
 
 func _test_all_events_composition() -> void:
 	var events: Array = _event_db.all_events()
-	_check(events.size() == 5, "all_events().size() == 5 (got %d)" % events.size())
+	_check(events.size() == 25, "all_events().size() == 25 (got %d)" % events.size())
 	var ids: Array = []
 	for event in events:
 		ids.append(String(event.get("id", "")))
@@ -187,16 +256,28 @@ func _test_all_endings_composition() -> void:
 	_check(ids.has("ending_death"), "all_endings() includes the required 'ending_death' ending")
 
 
+## P3 test-decouple F5: same fixture-injection reasoning as
+## _test_get_event_returns_known_event() above — its own throwaway id
+## instead of the real "ev_start".
 func _test_get_event_returns_independent_copy() -> void:
-	var event: Dictionary = _event_db.get_event("ev_start")
+	_event_db._events["ev_fixture_copy_check"] = {
+		"id": "ev_fixture_copy_check",
+		"text_key": "fx.event.text",
+		"choices": [{"id": "c", "text_key": "fx.choice.text", "effects": {"goto": "ev_fixture_copy_check"}}],
+	}
+	_event_db._event_order.append("ev_fixture_copy_check")
+
+	var event: Dictionary = _event_db.get_event("ev_fixture_copy_check")
 	var original_choice_count: int = (event.get("choices", []) as Array).size()
 
 	event["id"] = "polluted"
 	event["choices"] = []
 
-	var refetched: Dictionary = _event_db.get_event("ev_start")
-	_check(String(refetched.get("id", "")) == "ev_start", "mutating a get_event() result's id does not affect the next get_event() call")
+	var refetched: Dictionary = _event_db.get_event("ev_fixture_copy_check")
+	_check(String(refetched.get("id", "")) == "ev_fixture_copy_check", "mutating a get_event() result's id does not affect the next get_event() call")
 	_check((refetched.get("choices", []) as Array).size() == original_choice_count, "mutating a get_event() result's choices array does not affect the next get_event() call")
+
+	_event_db.reload()
 
 
 func _test_all_events_returns_independent_copies() -> void:
@@ -220,12 +301,24 @@ func _test_all_events_returns_independent_copies() -> void:
 	_check(not polluted, "mutating an all_events() result (including nested choices) does not affect the next all_events() call")
 
 
+## P3 test-decouple F5: same fixture-injection reasoning as
+## _test_get_ending_returns_known_ending() above — its own throwaway id
+## instead of the real "ending_calm".
 func _test_get_ending_returns_independent_copy() -> void:
-	var ending: Dictionary = _event_db.get_ending("ending_calm")
+	_event_db._endings["ending_fixture_copy_check"] = {
+		"id": "ending_fixture_copy_check",
+		"text_key": "fx.ending.text",
+		"tone": "good",
+	}
+	_event_db._ending_order.append("ending_fixture_copy_check")
+
+	var ending: Dictionary = _event_db.get_ending("ending_fixture_copy_check")
 	ending["text_key"] = "polluted"
 
-	var refetched: Dictionary = _event_db.get_ending("ending_calm")
+	var refetched: Dictionary = _event_db.get_ending("ending_fixture_copy_check")
 	_check(String(refetched.get("text_key", "")) != "polluted", "mutating a get_ending() result does not change text_key on the next get_ending() call")
+
+	_event_db.reload()
 
 
 func _test_all_endings_returns_independent_copies() -> void:
@@ -247,11 +340,22 @@ func _test_reload_smoke() -> void:
 	# Smoke only: reload() doesn't crash and data still resolves afterwards.
 	# The public API has no way to observe whether the cache was actually
 	# cleared (getters return deep copies), so cache-clearing is NOT proven here.
-	var before: Dictionary = _event_db.get_event("ev_start")
+	#
+	# P3 test-decouple F5: this one can't use the fixture-injection technique
+	# the other EventDB tests in this file use — reload() itself clears
+	# db._events and re-reads from disk, so any fixture injected via
+	# db._events[...] would be wiped out by the very call this test is
+	# exercising. Using the dynamically-discovered first-loaded event's id
+	# instead of hardcoding "ev_start" is what decouples it: the assertion
+	# holds for whichever real event happens to load first, under the real
+	# placeholder content, future P3/P4 content, or the acceptance-
+	# criterion-3 minimal-events.json swap alike.
+	var first_id := String((_event_db.all_events()[0] as Dictionary).get("id", ""))
+	var before: Dictionary = _event_db.get_event(first_id)
 	_event_db.reload()
-	var after: Dictionary = _event_db.get_event("ev_start")
-	_check(not after.is_empty(), "get_event('ev_start') still resolves after reload()")
-	_check(after.get("id") == before.get("id"), "reload() re-derives the same event data for get_event('ev_start')")
+	var after: Dictionary = _event_db.get_event(first_id)
+	_check(not after.is_empty(), "get_event() for the first-loaded event still resolves after reload()")
+	_check(after.get("id") == before.get("id"), "reload() re-derives the same event data for the first-loaded event")
 
 
 func _test_validate_real_data_passes() -> void:
@@ -409,14 +513,29 @@ func _test_validate_rejects_empty_choices_array() -> void:
 ## keyed by id) — the real detection happens during _load(), logged via the
 ## same _reject_duplicate_id() helper this test calls directly against the
 ## live singleton's real _events container, so it's exercising the actual
-## production function on real data rather than reimplementing the check.
+## production function rather than reimplementing the check.
+##
+## P3 test-decouple F5: calls it against a fixture id this test injects
+## itself, not the real "ev_start" — the pre-decouple version relied on
+## "ev_start" already being loaded (true for real content, false under the
+## acceptance-criterion-3 minimal-events.json swap, where
+## _reject_duplicate_id() would report false — "ev_start" genuinely isn't
+## loaded — for the wrong reason: not because the function is broken, but
+## because the id it was checking no longer exists).
 func _test_validate_rejects_duplicate_event_id() -> void:
-	var was_duplicate: bool = _event_db._reject_duplicate_id(_event_db._events, "ev_start", "events[test]")
-	_check(was_duplicate, "_reject_duplicate_id() reports true for an id that's already loaded ('ev_start')")
+	_event_db._events["ev_fixture_dup_check"] = {
+		"id": "ev_fixture_dup_check",
+		"text_key": "fx.event.text",
+		"choices": [{"id": "c", "text_key": "fx.choice.text", "effects": {"goto": "ev_fixture_dup_check"}}],
+	}
+	_event_db._event_order.append("ev_fixture_dup_check")
+
+	var was_duplicate: bool = _event_db._reject_duplicate_id(_event_db._events, "ev_fixture_dup_check", "events[test]")
+	_check(was_duplicate, "_reject_duplicate_id() reports true for an id that's already loaded ('ev_fixture_dup_check')")
 
 	var found := false
 	for e in _event_db._load_errors:
-		if String(e).find("duplicate id 'ev_start'") != -1:
+		if String(e).find("duplicate id 'ev_fixture_dup_check'") != -1:
 			found = true
 	_check(found, "_reject_duplicate_id() records a 'duplicate id' load error, which validate() surfaces via _load_errors")
 

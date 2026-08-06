@@ -7,6 +7,24 @@ extends RefCounted
 ## All SaveStore access here goes through ending.gd's `_test_save_path`
 ## injection seam (never the real user:// save file) — see that field's own
 ## doc comment in scenes/ending.gd.
+##
+## P3 test-decouple (see .claude/briefs/p3-test-decouple.md): _state_at_
+## ending_calm() used to drive through the real events.json chain
+## (entry_event "ev_finale" / choice "accept"). It now drives through a
+## single synthetic fixture event injected into the live EventDB singleton
+## instead (_install_fixtures(), same white-box seam event_state_tests.gd
+## uses) — decoupled from events.json content, but the choice's declared
+## "ending" target deliberately still resolves to the real "ending_calm" id.
+## Endings/heirlooms content isn't part of this decouple (only events.json —
+## the acceptance-criterion-3 swap never touches endings.json/heirlooms.json),
+## so RunSettlement's real MemoryPoints.points_for_run() tone lookup and
+## HeirloomVault.grant_for_ending()'s real "pallid_mask" grant (source_ending
+## "ending_calm" in data/heirlooms.json) keep resolving exactly as before —
+## this file is testing the settlement/save integration, not the event
+## engine's transition rules, so re-deriving those real cross-references
+## would just be re-hardcoding a different real id instead of an equivalent
+## fixture. _db().reload() at the end of run() restores real events.json
+## content for whatever test file runs next.
 
 const EventState := preload("res://src/events/event_state.gd")
 const SaveStore := preload("res://src/meta/save_store.gd")
@@ -16,10 +34,27 @@ var _path_counter := 0
 
 
 func run(check: Callable) -> void:
+	_install_fixtures(_db())
+
 	_test_settlement_persists_and_shows_summary_on_first_ready(check)
 	_test_reentrant_ready_does_not_double_settle(check)
 	_test_a_new_run_instance_still_settles_independently(check)
 	_test_settlement_save_failure_does_not_mark_settled_and_allows_retry(check)
+
+	_db().reload()
+
+
+func _db() -> Node:
+	return Engine.get_main_loop().root.get_node_or_null("EventDB")
+
+
+func _install_fixtures(db) -> void:
+	db._events["ev_fx_finale"] = {
+		"id": "ev_fx_finale",
+		"text_key": "fx.event.text",
+		"choices": [{"id": "accept", "text_key": "fx.choice.text", "effects": {"ending": "ending_calm"}}],
+	}
+	db._event_order.append("ev_fx_finale")
 
 
 func _make_path() -> String:
@@ -40,7 +75,7 @@ func _root() -> Node:
 	return Engine.get_main_loop().root
 
 
-## Drives a fresh EventState to 'ending_calm' via ev_finale's 'accept'
+## Drives a fresh EventState to 'ending_calm' via ev_fx_finale's 'accept'
 ## choice (mirrors scene_smoke_tests.gd's own ending setup) with a known
 ## encounter_count of 1, so points_earned is deterministic: MemoryPoints.
 ## points_for_run(1, "ending_calm", "good") == 1 + 5 + 5 == 11.
@@ -48,7 +83,7 @@ func _state_at_ending_calm() -> EventState:
 	var state := EventState.new()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 42
-	state.setup_run(rng, {"entry_event": "ev_finale"})
+	state.setup_run(rng, {"entry_event": "ev_fx_finale"})
 	var choices: Array = state.current_event().get("choices", [])
 	var accept_index := -1
 	for i in range(choices.size()):

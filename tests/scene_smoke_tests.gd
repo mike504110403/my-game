@@ -29,6 +29,17 @@ extends RefCounted
 ## the engine's first real idle-frame flush, which never happens before
 ## _initialize() returns and quit() fires — so _instantiate() below forces
 ## _ready() synchronously instead of relying on the engine's own scheduling.
+##
+## P3 test-decouple (see .claude/briefs/p3-test-decouple.md): only
+## _test_ending_smoke() referenced a real events.json chain (entry_event
+## "ev_finale" / choice "accept") — it now drives through a single synthetic
+## fixture event injected into the live EventDB singleton instead (same
+## white-box seam _test_main_menu_start_blocked_when_validate_fails() /
+## _test_main_menu_start_survives_translation_only_errors() below already
+## used pre-decouple), then reload()s to restore real content for those two
+## tests. The other three tests here never referenced specific event/ending
+## ids and needed no change — they already work against whatever content is
+## loaded.
 
 const EventState := preload("res://src/events/event_state.gd")
 const Ending := preload("res://scenes/ending.gd")
@@ -101,11 +112,30 @@ func _test_event_smoke(check: Callable) -> void:
 	EventState.active = null
 
 
+## P3 test-decouple: drives the run through a single synthetic fixture event
+## injected into the live EventDB singleton (same white-box seam this file's
+## T1/translations-only tests below already use), not the real events.json
+## chain — this test only needs to REACH the ending scene, not exercise
+## EventState's transition rules (event_state_tests.gd's job). The declared
+## "ending" target is deliberately still the real "ending_calm" id: endings/
+## heirlooms content isn't part of this decouple (only events.json — the
+## acceptance-criterion-3 swap never touches endings.json/heirlooms.json),
+## so ending.gd's real EventDB.get_ending()/HeirloomVault.grant_for_ending()
+## lookups keep resolving normally. db.reload() at the end restores real
+## events.json content before the T1/translations-only tests below run.
 func _test_ending_smoke(check: Callable) -> void:
+	var db = _root().get_node_or_null("EventDB")
+	db._events["ev_fixture_smoke_finale"] = {
+		"id": "ev_fixture_smoke_finale",
+		"text_key": "fx.event.text",
+		"choices": [{"id": "accept", "text_key": "fx.choice.text", "effects": {"ending": "ending_calm"}}],
+	}
+	db._event_order.append("ev_fixture_smoke_finale")
+
 	var state := EventState.new()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 888
-	var errors: Array = state.setup_run(rng, {"entry_event": "ev_finale"})
+	var errors: Array = state.setup_run(rng, {"entry_event": "ev_fixture_smoke_finale"})
 	check.call(errors.is_empty(), "scene smoke: ending — EventState.setup_run() succeeds (errors: %s)" % str(errors))
 	var choices: Array = state.current_event().get("choices", [])
 	var accept_index := -1
@@ -133,6 +163,7 @@ func _test_ending_smoke(check: Callable) -> void:
 	var dir := DirAccess.open("user://")
 	if dir != null and dir.file_exists(test_save_path):
 		dir.remove(test_save_path)
+	db.reload()
 
 
 ## T1 soft lock (fix brief item T1, part 1): main_menu must not start a run
@@ -174,9 +205,35 @@ func _test_main_menu_start_survives_translation_only_errors(check: Callable) -> 
 	db._events["ev_fixture_untranslated"] = {
 		"id": "ev_fixture_untranslated",
 		"text_key": "fixture.key.with.no.csv.row",
-		"choices": [{"id": "c", "text_key": "ev_start.text", "effects": {"goto": "ev_start"}}],
+		# goto targets itself rather than a real placeholder id (e.g. the old
+		# "ev_start") — validate_data() checks goto-target existence too
+		# (_validate_transition_targets(), called from _validate_endings()),
+		# so this must resolve regardless of what real content is loaded,
+		# including under the acceptance-criterion-3 minimal-events.json swap.
+		"choices": [{"id": "c", "text_key": "ev_start.text", "effects": {"goto": "ev_fixture_untranslated"}}],
 	}
 	db._event_order.append("ev_fixture_untranslated")
+
+	# Required engine id (EventDB.REQUIRED_MADNESS_EVENT_ID) — this test's
+	# instantiated main_menu.tscn calls the real _on_start_pressed(), which
+	# gates on the real global EventDB.validate_data(); that fails without
+	# this id regardless of whether real content defines it (proven by the
+	# acceptance-criterion-3 swap, which doesn't). Review fix F4:
+	# unconditional overwrite (same convention event_state_tests.gd's
+	# _install_fixtures() uses) rather than "if not already present" — the
+	# conditional version meant this test ran against a DIFFERENT event body
+	# depending on whether real content or the minimal swap was loaded,
+	# which is exactly the content-coupling this file exists to remove. Only
+	# the db._event_order append below stays guarded, since that guard's job
+	# is avoiding a duplicate entry in the order array, not gating whether
+	# the fixture applies.
+	db._events["ev_madness_onset"] = {
+		"id": "ev_madness_onset",
+		"text_key": "fx.event.text",
+		"choices": [{"id": "succumb", "text_key": "fx.choice.text", "effects": {"ending": "ending_calm"}}],
+	}
+	if not db._event_order.has("ev_madness_onset"):
+		db._event_order.append("ev_madness_onset")
 
 	check.call(db.validate_data().is_empty(), "translations-only setup: validate_data() stays clean")
 	check.call(not db.validate_translations().is_empty(), "translations-only setup: validate_translations() reports the untranslated key")

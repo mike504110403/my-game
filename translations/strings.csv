@@ -37,29 +37,6 @@ ui.meta.unequip,Unequip,卸下
 ui.meta.equip_denied_no_free_slots,No free equip slots,裝備欄已滿
 ui.meta.equip_denied_already_equipped,Already equipped,已裝備
 ui.meta.save_failed,Save failed. Try again.,存檔失敗，請重試。
-ev_start.text,You wake up in a fog-choked alley with no memory of how you got here. Something is wrong with the streetlights.,你在濃霧籠罩的巷子裡醒來，不記得自己是怎麼來的。路燈的光似乎不太對勁。
-ev_start.choice_run_to_light,Run toward the nearest light,朝最近的燈光跑去
-ev_start.choice_search,Search the ground around you,搜索周圍的地面
-ev_alley.text,The alley twists deeper into the fog. A locked door waits ahead; something skitters just out of sight.,巷子在濃霧中蜿蜒深入。前方有一扇上鎖的門；有什麼東西在視線邊緣竄動。
-ev_alley.choice_search_again,Search the alley more carefully,更仔細地搜索巷子
-ev_alley.choice_door,Unlock the door with the brass key,用黃銅鑰匙打開這扇門
-ev_alley.choice_wait,"Wait quietly, trusting what you found",靜靜等待，相信你找到的東西
-ev_alley.choice_avoid,Push forward without looking back,頭也不回地向前推進
-ev_alley.choice_listen,Press your ear to the wall and listen to the whispers,把耳朵貼上牆，聽那陣低語
-ev_alley.choice_pry_door,Force the door open with your bare hands,赤手空拳硬撬開那扇門
-ev_ritual.text,Candlelight gutters over a circle of half-erased symbols. Someone — or something — was here recently.,燭光在一圈半褪色的符號上搖曳。有人——或有什麼東西——最近來過這裡。
-ev_ritual.choice_insight,Read the symbols as if you always knew them,像是你早已通曉般讀出那些符號
-ev_ritual.choice_pray,Steady your mind and pray,穩住心神，開始祈禱
-ev_ritual.choice_scrape,Scrape the symbols away with your bare hands,用雙手徒手刮除那些符號
-ev_finale.text,"The fog thins. Somewhere above, the sky is starting to look like a sky again.",濃霧漸漸散去。在頭頂上方，天空開始重新看起來像是一片天空。
-ev_finale.choice_rest,Catch your breath before going on,在繼續前進之前喘口氣
-ev_finale.choice_accept,Walk toward the grey light,朝灰色的光走去
-ev_finale.choice_grapple,Grapple with whatever is moving in the dark,在黑暗中與某物搏鬥
-ev_madness_onset.text,The symbols keep reading themselves behind your eyes. You no longer remember which thoughts are yours.,那些符號不斷在你眼底自行讀出。你已經分不清哪些念頭還是你自己的。
-ev_madness_onset.choice_succumb,Stop fighting it,不再抵抗
-ending_calm.text,"You make it out. The city looks the same as it always did, and that is somehow the worst part.",你活著走了出去。城市看起來一如往常，而這竟是最可怕的部分。
-ending_death.text,"Your body is found three streets over, though no one can explain the frost on the pavement.",人們在三條街外發現了你的遺體，卻沒人能解釋人行道上那層霜。
-ending_madness.text,You are still walking. You will always be walking. The symbols make sure of that.,你仍在行走。你將永遠行走下去。那些符號會確保這一點。
 skill_tree.body_1.name,Iron Resolve I,鐵之意志·一
 skill_tree.body_1.desc,Steels the body against harm. +5 Max HP.,強化肉身抵禦傷害。上限生命 +5。
 skill_tree.body_2.name,Iron Resolve II,鐵之意志·二
@@ -90,3 +67,107 @@ heirloom.grave_frost.name,Grave Frost,墓穴寒霜
 heirloom.grave_frost.desc,The chill that lingers after death. +5 Max HP.,死亡遺留的寒意。上限生命 +5。
 heirloom.spiral_sigil.name,Spiral Sigil,螺旋印記
 heirloom.spiral_sigil.desc,A madman's keepsake: -5 starting Sanity but a shard of insight from the start.,瘋狂者的紀念品：開局理智 -5，但從一開始就帶著一枚洞見碎片。
+ev_dock.text,"The ferry slips back into the fog behind you. Seven missing-person notices are nailed to the pier wall, the paste still fresh — the photograph on the seventh is your sister.",渡輪在你身後退回霧裡。碼頭木板牆上釘著七張失蹤啟事，漿糊還新——第七張的照片，是你妹妹。
+ev_dock.choice_take_notice,Take the seventh notice,撕下啟事收好
+ev_dock.choice_follow_paste,Follow the fresh paste stains,沿著漿糊未乾的痕跡找貼啟事的人
+ev_dock.choice_head_to_inn,Head for the inn first,先到旅店安頓
+ev_inn.text,"The innkeeper's polishing hand stalls for half a beat at your sister's name. ""Room seven. Checked out. Left her things."" He slides the key across without once taking his eyes off the door behind you.",櫃檯後的男人在你報出妹妹的名字時，擦杯子的手停了半拍。「七號房。退房沒帶走東西。」他把鑰匙推過來，眼睛始終沒離開你身後的門。
+ev_inn.choice_go_upstairs,Go straight up,直接上樓
+ev_inn.choice_press_pause,Press him about that half-beat,逼問那半拍的停頓
+ev_inn.choice_buy_drink,Buy him a drink,請他喝一杯
+ev_streets.text,Grey Cove's streets are outlines in the fog. Passers-by slow and curve around you the way one avoids standing water. Only the chandlery's light is on.,灰澳的街道在霧裡只剩輪廓。行人放慢腳步繞開你，像繞開一灘水。只有雜貨行的燈還亮著。
+ev_streets.choice_enter_chandlery,Enter the chandlery,進雜貨行
+ev_streets.choice_stop_passerby,Stop one of the walkers,攔住一個行人
+ev_streets.choice_follow_avoiders,Follow the ones avoiding you,跟著繞開你的人走
+ev_streets.choice_enter_tavern,Slip into the tavern before it closes,進打烊前的酒館
+ev_chandlery.text,The chandler's smile is a rehearsed one. Under the counter glass lies the ferry timetable; the return column has been scored out by a fingernail.,雜貨行老闆娘的笑容練習過。船班表壓在櫃檯玻璃下，回程那欄被人用指甲劃掉了。
+ev_chandlery.choice_buy_whiskey,Buy whiskey,買威士忌
+ev_chandlery.choice_buy_ticket,Buy a return ticket,買回程船票
+ev_chandlery.choice_ask_scored_column,Ask about the scored-out column,問被劃掉的船班
+ev_room7.text,"The room is clean the way no lived-in room is. Under the pillow, half a diary — the first half in your sister's hand; the second half in her hand too, but not in anything she would ever write.",房間乾淨得像從沒住過人。只有枕頭下壓著半本日記——前半是妹妹的字跡；後半也是她的字跡，但不是她會寫的東西。
+ev_room7.choice_read_first_half,Read only the first half,只讀前半
+ev_room7.choice_read_all,Read it through,一口氣讀完
+ev_room7.choice_burn_diary,Burn it,把日記燒掉
+ev_church.text,"The church sits above the town, half its tower down, never mended. A white residue seeps from under its door — not ash; you touch a finger to your tongue to be sure. Salt.",教堂在鎮的高處，塔樓塌了一半，沒人修。門縫裡滲出白色的痕跡——不是灰，你舔了指尖才確定是鹽。
+ev_church.choice_push_inside,Push inside,推門進去
+ev_church.choice_circle_graveyard,Circle to the graveyard,繞到墓園
+ev_church.choice_down_tideline,Down to the tideline,下坡往潮間帶
+ev_church.choice_night_back_to_town,Night falls — back into town,天黑了，回鎮上
+ev_crypt.text,"On the crypt floor, rings of salt nest one inside another around an empty centre — sized, exactly, for a person to lie down in. The candle wax has heaped itself into little graves.",地下室的地板上，鹽畫的環一圈套著一圈，中心的位置空著，尺寸剛好躺得下一個人。燭淚堆得像小墳。
+ev_crypt.choice_measure_centre,Measure the empty centre,量那個空位
+ev_crypt.choice_scrape_salt,Scrape up a handful of salt,刮一把鹽帶走
+ev_crypt.choice_back_out,Back out touching nothing,不碰任何東西退出去
+ev_graveyard.text,"The newest grave has no stone. The soil is days-fresh, not yet rained flat. Half a woman's wristwatch shows through — not your sister's. It would hurt less if it were one you knew.",最新的一座墳沒有碑。土是這幾天翻的，雨還沒來得及把它拍實。土裡露出半只女式手錶——不是妹妹的。你認得的話會更好受一點。
+ev_graveyard.choice_dig,Dig,挖
+ev_graveyard.choice_press_watch_back,Press the watch back under,把手錶按回土裡
+ev_graveyard.choice_say_prayer,Say a prayer over her,為她唸一段禱文
+ev_tidal_stairs.text,"The ebb has surrendered a stair of black stone, running down into the sea. Its carvings are worn round as grown things. This is not a stair for walking down — it is a stair for something walking up.",退潮把一段石階讓了出來，一路沒進海裡。階面上的刻痕被海水磨了不知多少年，圓得像是長出來的。這不是人走的樓梯——是給上來的東西走的。
+ev_tidal_stairs.choice_descend,Descend,沿階而下
+ev_tidal_stairs.choice_note_tide,Note the tide and leave,記下潮汐時間再走
+ev_tidal_stairs.choice_wait_for_flood,Wait on the stair for the flood,在階上等到漲潮
+ev_tidal_stairs.choice_follow_tideline_to_witch,Follow the tideline to the salt-crusted hut,沿退潮線找那間鹽殼歪屋
+ev_wreck.text,"A small fishing boat is wedged in the reef, armoured thick with barnacles. Three letters left on the nameplate. Your sister's letter mentioned this boat — she paid its owner to take her out.",一艘小漁船卡在礁縫裡，船身覆滿藤壺，厚得像鎧甲。船名牌只剩三個字母。你妹妹的信裡提過這艘船——她說她付錢搭它出過海。
+ev_wreck.choice_pry_cabin,Pry open the cabin,撬開船艙
+ev_wreck.choice_copy_letters,Copy the letters,抄下殘存的字母
+ev_wreck.choice_hear_knocking,Hear the knocking under the tide,潮聲裡聽出敲擊的節奏
+ev_watcher.text,"In the gap between waves it stands in the water, watching you. Not swimming, not sinking, not moving. Its eyes do not blink, so you forget to blink, until the next wave draws the curtain.",浪退下去的空檔，你看見它站在水裡看你。不游、不沉、不動。它的眼睛不會眨，於是你也忘了眨，直到下一波浪把你們隔開。
+ev_watcher.choice_back_to_shore,Back away to shore,退回岸上
+ev_watcher.choice_hold_up_photo,Hold up your sister's photograph,舉起妹妹的照片
+ev_watcher.choice_nod_to_it,Nod to it,對它點頭
+ev_witch.text,"She lives below the tideline, her walls crusted with salt in an alphabet that refuses to be read. ""Answers cost."" She taps her own temple. ""And I only take coin from in here.""",她住在退潮線以下的屋子，牆上的鹽晶排成你看不懂的字。「情報有價。」她敲敲自己的太陽穴，「我只收這裡面的東西。」
+ev_witch.choice_pay_price,Pay her price,付錢
+ev_witch.choice_haggle,Haggle,討價還價
+ev_witch.choice_leave_witch,Leave,離開
+ev_barkeep.text,"One drunk left before closing. ""Don't sing in this town,"" he tells the bottom of his glass. ""However familiar the tune gets. The moment you sing along, they know you can hear it.""",打烊前的酒館只剩一個醉客。「別在鎮上唱歌，」他對著杯底說，「不管那旋律多耳熟。你一唱，它們就知道你聽得見了。」
+ev_barkeep.choice_buy_round,Another round for the story,請他續杯換故事
+ev_barkeep.choice_ask_about_sister,Ask about your sister,問他妹妹的事
+ev_barkeep.choice_leave_barkeep,Leave him to it,走人
+ev_followed.text,"The streetlamps go out one by one on the way back. Three silhouettes keep perfectly equal distance behind you — you stop, they stop; you count your heartbeats, and they count along.",回旅店的路上路燈一盞盞熄掉。你身後有三個影子，保持著完全相同的距離——你停，它們停；你數自己的心跳，它們也在數。
+ev_followed.choice_run,Run,跑
+ev_followed.choice_turn_and_face,Turn and face them,轉身面對
+ev_followed.choice_stand_still,Stand as still as they do,學它們站定不動
+ev_procession.text,"The singing is not coming from the sea. It is coming from every window. Lantern-bearing townsfolk file toward the pier, their steps too even to be human. Your sister's voice is in the chorus.",歌聲不是從海上來的，是從每一扇窗戶裡。鎮民提著燈走向碼頭，腳步整齊得不像人。你妹妹的聲音也在裡面。
+ev_procession.choice_press_into_alley,Press into an alley,躲進暗巷
+ev_procession.choice_trail_procession,Trail the procession,跟在隊伍末尾
+ev_procession.choice_join_singing,Join the singing,加入合唱
+ev_procession.choice_sing_wrong,Sing it wrong on purpose,唱走音打斷它
+ev_tide_trap.text,"The flood comes in faster than any table allows. The sea joins hands on both sides of the stair, and your footing becomes a shrinking island. Below the surface, the carvings queue up, faintly glowing.",潮回來得比任何潮汐表都快。石階兩側的海面接在一起，你站的位置成了縮小中的孤島。水面下，階梯的刻痕在發著微光排隊。
+ev_tide_trap.choice_swim_for_shore,Swim for shore,游回岸邊
+ev_tide_trap.choice_follow_carvings,Follow the glowing carvings,順著發光的刻痕走
+ev_tide_trap.choice_hold_flood,Hold the flood with the salt charm,用鹽符逼退潮水
+ev_mob.text,"They form a half-circle outside the chandlery, every face wearing the same smile at the same angle. ""Traveller,"" the chandler speaks for all of them, ""big tide tonight. Best turn in early.""",他們在雜貨行門口圍成半圓，每一張臉都帶著同一個角度的微笑。「外地人，」老闆娘替所有人開口，「大潮之夜，早點休息。」
+ev_mob.choice_smile_and_agree,Smile and agree,賠笑答應
+ev_mob.choice_shove_through,Shove through,推開他們
+ev_mob.choice_step_into_formation,"Step into their formation, smiling",微笑著站到他們的隊形裡
+ev_shore_night.text,"The night of the great tide. The sea has withdrawn farther than you have ever seen it, as if making way. There is firelight in the mouth of the sea cave, and the song. What you carry decides which way in is yours.",大潮之夜。海退到你沒見過的遠處，像替什麼讓路。海蝕洞的方向有火光，和那首歌。你口袋裡的東西，決定你能走哪一條路進去。
+ev_shore_night.choice_main_mouth,The main mouth,走正面洞口
+ev_shore_night.choice_side_way_diary,The side way from the diary,走日記畫的暗道
+ev_shore_night.choice_old_salt_road,The old salt road the witch named,循女巫説的舊鹽道
+ev_shore_night.choice_escorts_lead_in,Let your escorts lead you in,由帶路的「同伴」領進
+ev_sea_cave.text,Torches ring the cave. The kneeling congregation lies like a tide that will not go out. On the altar your sister stands in white — unbound. She sees you. Then she looks away.,洞裡的火把排成環。跪伏的教眾像一條退不去的潮線。祭壇上，妹妹穿著白袍站著——沒有被綁。她看見你了，然後她移開了視線。
+ev_sea_cave.choice_kneel_among_them,Kneel in among them,低頭混進跪伏的人群
+ev_sea_cave.choice_work_shadows,Work the shadows toward the altar,沿洞壁陰影靠近祭壇
+ev_sea_cave.choice_call_her_name,Call her name across the cave,直接喊她的名字
+ev_rite.text,"What the priest raises is not a knife. It is a mirror. Your sister regards herself in it with a calm you have never seen on her. The song narrows to a single note, and the cave holds its breath.",祭司舉起的不是刀。是一面鏡子。妹妹看著鏡中的自己，表情是你從未見過的平靜。歌聲收攏成一個音，整個洞在等。
+ev_rite.choice_call_pet_name,Call the pet name from the diary,呼喊日記前半裡的小名
+ev_rite.choice_speak_second_half,Speak the diary's second half,唸出日記後半的字句
+ev_rite.choice_watch_to_end,Watch the rite to its end,看完儀式
+ev_rite.choice_rush_altar,Rush the altar,衝上祭壇拉她
+ev_dawn_ferry.text,"Morning, and the fog is one shade thinner. The ferry's horn sounds like another world's noise. She walks half a step behind you — silent the whole way, and never once looking back.",天亮了，霧薄了一線。渡輪靠岸的汽笛像另一個世界的聲音。她跟在你身後半步——一路上沒有說話，也沒有回頭。
+ev_dawn_ferry.choice_take_her_aboard,Take her aboard,帶她上船
+ev_dawn_ferry.choice_board_with_diary,Board with only the diary,只帶著日記上船
+ev_dawn_ferry.choice_look_back,One last look back at Grey Cove,回頭再看灰澳一眼
+ev_madness_onset.text,"The fog is no longer in the streets. It is inside your eyes, curling inward. When it settles, Grey Cove refocuses — and this time, everything stands where it truly stands.",霧不在街上了。霧在你眼睛裡面，往內捲。等它捲完，灰澳重新對焦——這一次，每樣東西都站在它真正的位置上。
+ev_madness_onset.choice_walk_back_eyes_open,"Walk back into town, eyes open",睜著眼走回鎮上
+ev_mad_streets.text,"The townsfolk still smile at you. Now you can see the face beneath the smile, and the face beneath that. The strange part — the third one down looks the most sincere.",鎮民還在對你微笑。現在你看得見微笑底下的臉，和臉底下的臉。奇怪的是——第三層那張，看起來最誠懇。
+ev_mad_streets.choice_return_greeting,Return the third face's greeting,向第三層的臉回禮
+ev_mad_streets.choice_go_read_notices,Go read the notice wall,去碼頭看啟事牆
+ev_mad_priest.text,"At last you see what the priest's mirror holds — no one at all. It is the deep sea itself, stood upright. The priest bows to you, as to a colleague many years late.",你終於看清祭司的鏡子照出什麼——不是任何人。是立起來的深海本身。祭司對你欠身，像對一位遲到多年的同僚。
+ev_mad_priest.choice_bow_in_return,Bow in return,還禮
+ev_mad_priest.choice_take_empty_place,Take the empty place on the altar,站上祭壇的空位
+ev_mad_priest.choice_take_her_place,Take it in her place,替妹妹站上去
+ev_mad_notices.text,"There is an eighth notice on the wall now. You know the face in the photograph — it takes you a long while to place where you have seen it. The poster turns, and hands you the paste bucket. Tomorrow, the ninth is yours to hang.",啟事牆上多了第八張。照片裡的人你認得——你花了很久才想起是在哪裡見過。貼啟事的人轉過身，把漿糊桶遞給你。明天輪到你貼第九張。
+ev_mad_notices.choice_take_bucket,Take the bucket,接過漿糊桶
+ending_calm.text,"The fog does not follow the ferry out. The city's morning is exactly as you left it — and that, somehow, is the worst part.",渡輪離岸時，霧沒有追出來。城市的早晨和你離開時一模一樣——而這竟是最可怕的部分。
+ending_death.text,They find you below the tideline. No one can explain why your face looks so very much relieved.,人們在潮線以下發現了你。沒有人能解釋，為什麼你臉上的表情那麼像是鬆了一口氣。
+ending_madness.text,You stay in Grey Cove. Each dawn you hang a fresh notice at the pier. The face on the eighth grows more familiar every day — only the name will not come back.,你留在灰澳。每天清晨去碼頭貼一張新的啟事。第八張的臉你越來越熟——只是再也想不起名字。

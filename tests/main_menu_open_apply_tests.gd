@@ -13,6 +13,23 @@ extends RefCounted
 ## _on_start_pressed() and covered by that scene's own test file; this file
 ## is scoped to the open-apply wiring (folding purchased/equipped meta
 ## progression into a run's starting config), not the start gate itself.
+##
+## P3 test-decouple (see .claude/briefs/p3-test-decouple.md): only
+## _test_purchased_insight_always_node_lifts_san_max_gate() walked a real
+## events.json chain (ev_start 'search' -> ev_alley 'door' -> ev_ritual
+## 'insight', san_max=20) to reach a gated choice — every other test here
+## just checks max_hp/max_san/hp/san/foresight_charges/items() on whatever
+## the real _on_start_pressed() starts, with no event/ending id references
+## at all, so they needed no change. _on_start_pressed() itself has no
+## entry_event seam (it always starts at EventDB.all_events()[0]), so
+## _install_fixtures() prepends its 3-event synthetic chain to the FRONT of
+## db._event_order (still purely additive to db._events — nothing removed or
+## overwritten) rather than appending, making it the default entry for every
+## test in this file. That's harmless for the other 8 tests (they don't
+## care which event is first, only that EventDB.validate_data() stays clean
+## so the start gate doesn't block them) and gives this one test a
+## content-agnostic chain to walk. _db().reload() at the end of run()
+## restores the real order for whatever test file runs next.
 
 const EventState := preload("res://src/events/event_state.gd")
 const SaveStore := preload("res://src/meta/save_store.gd")
@@ -22,6 +39,8 @@ var _path_counter := 0
 
 
 func run(check: Callable) -> void:
+	_install_fixtures(_db())
+
 	_test_clamp_start_san_normal(check)
 	_test_clamp_start_san_floors_at_one(check)
 	_test_clamp_start_san_ceilings_at_max_san(check)
@@ -33,6 +52,57 @@ func run(check: Callable) -> void:
 	_test_purchased_foresight_nodes_set_charges(check)
 	_test_purchased_insight_always_node_lifts_san_max_gate(check)
 	_test_equipped_spiral_sigil_grants_start_item_and_lowers_start_san(check)
+
+	_db().reload()
+
+
+func _db() -> Node:
+	return Engine.get_main_loop().root.get_node_or_null("EventDB")
+
+
+## Prepends a 3-event synthetic chain (fx_start -search-> fx_alley -door->
+## fx_ritual, an 'insight' choice gated by san_max=20 at fx_ritual — mirrors
+## the shape event_state_tests.gd's fixture graph uses for the same gate) to
+## the FRONT of db._event_order, making it EventDB.all_events()[0] — the
+## entry _on_start_pressed() always uses, since it has no entry_event seam.
+func _install_fixtures(db) -> void:
+	db._events["ev_fx_mmoa_start"] = {
+		"id": "ev_fx_mmoa_start",
+		"text_key": "fx.event.text",
+		"choices": [{"id": "search", "text_key": "fx.choice.text", "effects": {"add_item": "fx_key", "goto": "ev_fx_mmoa_alley"}}],
+	}
+	db._events["ev_fx_mmoa_alley"] = {
+		"id": "ev_fx_mmoa_alley",
+		"text_key": "fx.event.text",
+		"choices": [{"id": "door", "text_key": "fx.choice.text", "requires": {"item": "fx_key"}, "effects": {"goto": "ev_fx_mmoa_ritual"}}],
+	}
+	db._events["ev_fx_mmoa_ritual"] = {
+		"id": "ev_fx_mmoa_ritual",
+		"text_key": "fx.event.text",
+		"choices": [{"id": "insight", "text_key": "fx.choice.text", "requires": {"san_max": 20}, "effects": {"goto": "ev_fx_mmoa_ritual"}}],
+	}
+	db._event_order = ["ev_fx_mmoa_start", "ev_fx_mmoa_alley", "ev_fx_mmoa_ritual"] + db._event_order
+
+	# Required engine id (EventDB.REQUIRED_MADNESS_EVENT_ID) — every test in
+	# this file routes through the REAL _on_start_pressed(), which gates on
+	# the real global EventDB.validate_data(); that check fails without this
+	# id regardless of whether real content defines it, so this must be
+	# injected here too (proven by the acceptance-criterion-3 minimal-
+	# events.json swap, which doesn't define it) rather than relying on it
+	# happening to exist on disk. Review fix F4: unconditional overwrite
+	# (same convention event_state_tests.gd's _install_fixtures() uses)
+	# rather than "if not already present" — the conditional version meant
+	# every test in this file ran against a DIFFERENT event body depending
+	# on whether real content or the minimal swap was loaded. Only the
+	# db._event_order append below stays guarded (avoids a duplicate order
+	# entry, not a behavior gate).
+	db._events["ev_madness_onset"] = {
+		"id": "ev_madness_onset",
+		"text_key": "fx.event.text",
+		"choices": [{"id": "succumb", "text_key": "fx.choice.text", "effects": {"ending": "ending_calm"}}],
+	}
+	if not db._event_order.has("ev_madness_onset"):
+		db._event_order.append("ev_madness_onset")
 
 
 func _make_path() -> String:
@@ -182,8 +252,8 @@ func _test_purchased_insight_always_node_lifts_san_max_gate(check: Callable) -> 
 	var state := _start_run_with_save(path)
 	check.call(state != null, "insight_always setup: run started")
 
-	# Walk the default chain to ev_ritual: ev_start -> 'search' (adds
-	# brass_key + 'searched' flag) -> ev_alley -> 'door' (item-gated).
+	# Walk the default chain to ev_fx_mmoa_ritual: ev_fx_mmoa_start ->
+	# 'search' (adds fx_key) -> ev_fx_mmoa_alley -> 'door' (item-gated).
 	var start_choices: Array = state.current_event().get("choices", [])
 	var search_index := -1
 	for i in range(start_choices.size()):
@@ -198,13 +268,19 @@ func _test_purchased_insight_always_node_lifts_san_max_gate(check: Callable) -> 
 			door_index = i
 	state.choose(door_index)
 
-	check.call(String(state.current_event().get("id", "")) == "ev_ritual", "insight_always setup: reached ev_ritual (san=%d, default, unaffected by reinc purchases)" % state.san())
+	check.call(String(state.current_event().get("id", "")) == "ev_fx_mmoa_ritual", "insight_always setup: reached ev_fx_mmoa_ritual (san=%d, default, unaffected by reinc purchases)" % state.san())
 
 	var ritual_choices: Array = state.current_event().get("choices", [])
 	var insight_index := -1
 	for i in range(ritual_choices.size()):
 		if String(ritual_choices[i].get("id", "")) == "insight":
 			insight_index = i
+	# Review fix F2: without this guard, a lookup failure (insight_index
+	# stays -1) would silently index ritual_choices[-1] — GDScript Array's
+	# negative-index wraparound resolves that to the LAST choice, which
+	# happens to still be a legal Dictionary, so the test would pass on
+	# whatever that choice's "visible" happens to be instead of failing loud.
+	check.call(insight_index != -1, "insight_always setup: found 'insight' among ev_fx_mmoa_ritual's choices")
 	check.call(bool((ritual_choices[insight_index] as Dictionary).get("visible", false)), "reinc_4 purchased (insight_always): 'insight' (san_max=20) stays visible at san=50")
 
 	EventState.active = null
