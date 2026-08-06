@@ -6,17 +6,27 @@ comments, so notes that would otherwise live inline go here instead.
 
 ## events.json
 
-- **`ev_finale.grapple` is a known P1/P3 test stub, not a real content
-  choice.** It declares `"ending": "ending_calm"` and currently loses to
-  `ev_finale.accept`, which fires first in file order whenever both would be
-  reachable the same way — `grapple` is dominated by `accept` for any
-  practical playthrough today. This is a known, accepted gap (P2b
-  integration-debt item #7, `.claude/wip.md`), left alone deliberately: P3's
-  full content pass replaces the whole placeholder event set anyway,
-  including giving `grapple` its own distinct outcome (it's meant to be a
-  costlier, SAN/HP-draining alternate path to the calm ending, per its
-  effects — not a strict downgrade of `accept`). Do not "fix" this in
-  isolation before P3; it exists as one of the reachability/regression test
-  fixtures the P1 fix-round review built (`tests/reachability_tests.gd`,
-  `tests/event_state_tests.gd`'s priority-interleave tests) and touching it
-  without also updating those tests' expectations will break them.
+- **P3 content**: the P1 placeholder 5-event chain (`ev_start`/`ev_alley`/
+  `ev_ritual`/`ev_finale`, plus the fixed-id `ev_madness_onset`) has been
+  fully replaced by the C-line "霧港" content — 25 events transcribed from
+  `docs/story/c-line-script.md` (v1.1). `ev_finale` and its `grapple`/
+  `accept` choices (the old priority-interleave test stub referenced by
+  P2b's integration-debt item #7) no longer exist; `ev_madness_onset` kept
+  its id (the engine hardcodes it as the forced SAN==0 transition target —
+  see `src/events/event_state.gd`'s `MADNESS_ONSET_EVENT_ID`) but its
+  content is entirely new P3 text.
+- **`ev_mad_priest.take_empty_place`'s declared `"ending": "ending_death"`
+  is a schema-satisfying placeholder, not the choice's real effective
+  outcome.** Its actual effects are `hp:-999` — `EventState._resolve_transition()`
+  checks `hp <= 0` before ever reading a choice's declared `goto`/`ending`
+  (see that function's doc comment on forced-transition priority), and
+  `-999` clamps `hp` to `0` against any plausible `max_hp` (even fully
+  stacked with P2b meta bonuses, `max_hp` tops out around 110), so this
+  choice *always* resolves via the forced-death path regardless of what it
+  declares. The schema requires effects to declare exactly one of `goto`/
+  `ending` though (`event_db.gd`'s `_validate_effects()`), so a value had to
+  go there — `"ending_death"` was chosen because it's the value the forced
+  path already produces, making the declaration inert rather than
+  misleading. See `tests/reachability_tests.gd`'s `DEATH_WALKTHROUGH` for
+  the mutation-tested proof that the forced path — not this declaration —
+  is what actually fires.
