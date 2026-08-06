@@ -9,6 +9,12 @@ ui.event.locked_san,Requires more Sanity,需要更高的理智
 ui.event.locked_item,Requires an item you don't have,缺少必要道具
 ui.event.locked_flag,Conditions not met,條件尚未滿足
 ui.event.locked_suffix,%s — %s,%s（%s）
+ui.event.feedback.hp_loss,Flesh remembers: HP -%d,血肉記下了這一筆——生命 −%d
+ui.event.feedback.hp_gain,Breath returns: HP +%d,喘息回到胸口——生命 +%d
+ui.event.feedback.san_loss,Something in you erodes: SAN -%d,某種東西悄悄剝落——理智 −%d
+ui.event.feedback.san_gain,The fog thins a little: SAN +%d,霧稍稍退開——理智 +%d
+ui.event.feedback.item_gained,Taken: %s,收入行囊：%s
+ui.event.feedback.item_lost,Given up: %s,失去了：%s
 ui.ending.back,Back to Menu,返回主選單
 ui.ending.memory_gained,Residual Memory +%d,殘存記憶 +%d
 ui.ending.new_heirloom,New heirloom: %s,新獲得傳承品：%s
