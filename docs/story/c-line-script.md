@@ -223,6 +223,6 @@ en: There is an eighth notice on the wall now. You know the face in the photogra
 1. `requires item:X 消耗` = requires{item:X} + effects{remove_item:X}；`requires flag` 照 schema。
 2. ev_procession/ev_rite/ev_shore_night，以及 v1.1 接線後的 ev_streets/ev_church/ev_tidal_stairs，共 6 事件有 4 選項——schema 允許（brief 寫 2~3 為常態，4 為上限特例），若 validate 有 3 上限限制先回報。
 3. 起點事件 = ev_dock（events.json 第一筆）。P1 佔位 5 事件全數替換，ev_madness_onset 保留 id 但文案全新。
-4. 可達性守護要重跑並更新：三結局從預設開局可達、ending_calm 最短路徑會變長（預期 ≥6），洞見 5 處中至少一處在窮舉內可見。
+4. 可達性守護要重跑並更新：三結局從預設開局可達、ending_calm 最短路徑會變長（預期 ≥6，實測定案 8）、洞見選項至少一處在窮舉內可見（v1.1 接線後實際共 10 處 san_max 選項，舊注「5 處」為 v1.0 估計）。
 5. SAN 經濟總帳見骨架文件；主線回復點共三處：graveyard.c +5、room7.c +10、chandlery.b +2（船票小確幸，v1.1 更正——舊注「僅有兩處」過時）。ev_mad_streets.a +3 在發狂線內僅具敘事意義，不入總帳。
 6. **v1.1 接線修訂（2026-08-06，孤兒事件歸圖）**：witch/barkeep/followed/procession/tide_trap/mob 六事件原無入口。新增入口三處（streets.d→barkeep、tidal_stairs.d→witch、church.d→procession【requires seen_truth，二幕收束點】）、改接三處（streets.b→followed、chandlery.c→mob、wreck.a→tide_trap，效果不變僅換 goto）。三幕入口自此可達：procession/mob/tide_trap 是通往 shore_night／sea_cave 的橋。
