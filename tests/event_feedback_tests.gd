@@ -30,6 +30,7 @@ func run(check: Callable) -> void:
 	_test_ui_feedback_visible_and_nonempty_after_choose(check)
 	_test_ui_feedback_hidden_on_first_event(check)
 	_test_ui_no_item_feedback_when_item_already_held(check)
+	_test_ui_item_feedback_shown_when_item_newly_gained(check)
 	_test_ui_feedback_hidden_after_noop_following_a_delta_choice(check)
 
 	_db().reload()
@@ -256,6 +257,25 @@ func _test_ui_no_item_feedback_when_item_already_held(check: Callable) -> void:
 
 	var last_applied: Dictionary = instance.get("_last_applied")
 	check.call(String(last_applied.get("added_item", "")) == "", "F3: _last_applied's added_item is suppressed (not just hidden) when the item was already held")
+
+	_free(instance)
+
+
+## Positive counterpart to the already-held suppression test above: without
+## it, breaking the suppression logic the other way (e.g. snapshotting items
+## AFTER choose(), which makes every pickup look "already held") would hide
+## all item feedback while the suite stays green — the one-sided-guard shape
+## this repo has been bitten by before.
+func _test_ui_item_feedback_shown_when_item_newly_gained(check: Callable) -> void:
+	var state := _new_state({"entry_event": "ev_fx_fb_start"})
+	var instance := _instantiate_event(state)
+
+	instance.call("_on_choice_pressed", 2)  # 'add_brass_key': not held yet
+
+	var feedback_label: RichTextLabel = instance.get_node("Card/Layout/FeedbackLabel")
+	check.call(feedback_label.visible, "F3 positive: feedback label is visible after gaining a new item")
+	var item_name := tr("item.brass_key.name")
+	check.call(String(feedback_label.text).find(item_name) != -1, "F3 positive: feedback text contains the translated item name ('%s')" % item_name)
 
 	_free(instance)
 
