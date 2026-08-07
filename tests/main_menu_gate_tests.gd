@@ -118,7 +118,7 @@ func _test_gate_allows_start_when_all_four_are_clean(check: Callable) -> void:
 func _test_gate_survives_skill_tree_translations_only_errors(check: Callable) -> void:
 	var path := _make_path("skill_tree_translations_only")
 	_write_json(path, JSON.stringify([
-		{"id": "fixture_untranslated", "name_key": "fixture.skill_tree.untranslated.name", "desc_key": "fixture.skill_tree.untranslated.desc", "cost": 5, "requires": [], "effect": {"op": "max_hp", "value": 1}},
+		{"id": "fixture_untranslated", "name_key": "fixture.skill_tree.untranslated.name", "desc_key": "fixture.skill_tree.untranslated.desc", "cost": {"flesh": 5}, "requires": [], "effect": {"op": "max_hp", "value": 1}},
 	]))
 
 	var tree := MemoryTree.new(path)

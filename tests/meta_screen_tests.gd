@@ -131,14 +131,15 @@ func _test_smoke_fresh_save(check: Callable) -> void:
 ## body_1 already purchased (seeded directly into the fixture, not bought
 ## during the test — so all 8 points remain available):
 ##   - body_1 (purchased): disabled, shows "Purchased".
-##   - body_2 (cost 12, requires body_1 — prerequisite met): still disabled,
-##     because its cost (12) exceeds the 8 available points
-##     (insufficient_points, not requires_not_met).
-##   - mind_1 (cost 8, no requires): enabled/buyable, exactly affordable.
+##   - body_2 (cost {flesh:9}, requires body_1 — prerequisite met): still
+##     disabled, because its flesh cost (9) exceeds the 8 flesh available
+##     (insufficient_fragments, not requires_not_met).
+##   - mind_1 (cost {mind:6}, no requires): enabled/buyable, exactly
+##     affordable against the fixture's 6 mind fragments.
 func _test_tree_row_statuses(check: Callable) -> void:
 	var path := _make_path()
 	_cleanup(path)
-	_write_save(path, {"memory_points": 8, "purchased": {"body_1": true}})
+	_write_save(path, {"fragments": {"flesh": 8, "mind": 6}, "purchased": {"body_1": true}})
 
 	var instance := _instantiate_meta(path)
 	var nodes_order := ["body_1", "body_2", "body_3", "body_4", "mind_1", "mind_2", "mind_3", "mind_4", "reinc_1", "reinc_2", "reinc_3", "reinc_4"]
@@ -149,12 +150,12 @@ func _test_tree_row_statuses(check: Callable) -> void:
 
 	var body_2_row := _find_tree_row(instance, nodes_order.find("body_2"))
 	var body_2_button: Button = body_2_row.get_child(1)
-	check.call(body_2_button.disabled, "body_2 (requires body_1, met, but its cost 12 exceeds the 8 available points) shows a disabled/locked button")
+	check.call(body_2_button.disabled, "body_2 (requires body_1, met, but its flesh cost 9 exceeds the 8 flesh available) shows a disabled/locked button")
 
 	var mind_1_row := _find_tree_row(instance, nodes_order.find("mind_1"))
 	var mind_1_button: Button = mind_1_row.get_child(1)
-	check.call(not mind_1_button.disabled, "mind_1 (no requires, cost 8, exactly affordable) shows an enabled buy button")
-	check.call(mind_1_button.text.find("8") != -1, "mind_1's buy button label shows its cost (8)")
+	check.call(not mind_1_button.disabled, "mind_1 (no requires, cost {mind:6}, exactly affordable) shows an enabled buy button")
+	check.call(mind_1_button.text.find("6") != -1, "mind_1's buy button label shows its cost (6)")
 
 	_free(instance)
 	_cleanup(path)
@@ -165,7 +166,7 @@ func _test_tree_row_statuses(check: Callable) -> void:
 func _test_buy_persists_and_refreshes_row(check: Callable) -> void:
 	var path := _make_path()
 	_cleanup(path)
-	_write_save(path, {"memory_points": 8})
+	_write_save(path, {"fragments": {"flesh": 6}})
 
 	var instance := _instantiate_meta(path)
 	var nodes_order := ["body_1", "body_2", "body_3", "body_4", "mind_1", "mind_2", "mind_3", "mind_4", "reinc_1", "reinc_2", "reinc_3", "reinc_4"]
@@ -175,7 +176,7 @@ func _test_buy_persists_and_refreshes_row(check: Callable) -> void:
 	instance.call("_on_buy_pressed", "body_1", body_1_button)
 
 	var reloaded := SaveStore.new(path).load()
-	check.call(int(reloaded.get("memory_points", -1)) == 0, "buying body_1 (cost 8) deducts memory_points to 0 and persists it")
+	check.call(int((reloaded.get("fragments", {}) as Dictionary).get("flesh", -1)) == 0, "buying body_1 (cost {flesh:6}) deducts flesh to 0 and persists it")
 	check.call(bool((reloaded.get("purchased", {}) as Dictionary).get("body_1", false)), "buying body_1 persists purchased['body_1'] = true")
 
 	var refreshed_row := _find_tree_row(instance, nodes_order.find("body_1"))
@@ -193,7 +194,7 @@ func _test_buy_persists_and_refreshes_row(check: Callable) -> void:
 func _test_buy_twice_in_a_row_does_not_double_charge(check: Callable) -> void:
 	var path := _make_path()
 	_cleanup(path)
-	_write_save(path, {"memory_points": 8})
+	_write_save(path, {"fragments": {"flesh": 6}})
 
 	var instance := _instantiate_meta(path)
 	var button := Button.new()
@@ -202,7 +203,7 @@ func _test_buy_twice_in_a_row_does_not_double_charge(check: Callable) -> void:
 	instance.call("_on_buy_pressed", "body_1", button)
 
 	var reloaded := SaveStore.new(path).load()
-	check.call(int(reloaded.get("memory_points", -1)) == 0, "calling the buy handler twice for the same node only deducts once (8 -> 0, not negative)")
+	check.call(int((reloaded.get("fragments", {}) as Dictionary).get("flesh", -1)) == 0, "calling the buy handler twice for the same node only deducts once (6 -> 0, not negative)")
 
 	_free(instance)
 	button.free()
@@ -335,7 +336,7 @@ func _test_equip_denied_when_slots_full(check: Callable) -> void:
 func _test_buy_save_failure_reverts_state_and_shows_failure(check: Callable) -> void:
 	var path := _make_path()
 	_cleanup(path)
-	_write_save(path, {"memory_points": 8})
+	_write_save(path, {"fragments": {"flesh": 6}})
 
 	var instance := _instantiate_meta(path)
 	var nodes_order := ["body_1", "body_2", "body_3", "body_4", "mind_1", "mind_2", "mind_3", "mind_4", "reinc_1", "reinc_2", "reinc_3", "reinc_4"]
@@ -349,7 +350,7 @@ func _test_buy_save_failure_reverts_state_and_shows_failure(check: Callable) -> 
 	instance.call("_on_buy_pressed", "body_1", body_1_button)
 
 	var reloaded := SaveStore.new(path).load()
-	check.call(int(reloaded.get("memory_points", -1)) == 8, "a failed buy save leaves the on-disk save untouched (still 8, not deducted)")
+	check.call(int((reloaded.get("fragments", {}) as Dictionary).get("flesh", -1)) == 6, "a failed buy save leaves the on-disk save untouched (flesh still 6, not deducted)")
 	check.call(not bool((reloaded.get("purchased", {}) as Dictionary).get("body_1", false)), "a failed buy save leaves body_1 unpurchased on disk")
 
 	var refreshed_row := _find_tree_row(instance, nodes_order.find("body_1"))
@@ -357,7 +358,7 @@ func _test_buy_save_failure_reverts_state_and_shows_failure(check: Callable) -> 
 	check.call(refreshed_button.text == tr("ui.meta.save_failed"), "after a failed buy save, the row's button shows the save-failure message instead of a phantom 'purchased'/'buy' state (got: '%s')" % refreshed_button.text)
 
 	var memory_label: Label = instance.get_node("Layout/StatsRow/MemoryPointsLabel")
-	check.call(memory_label.text.find("8") != -1, "after a failed buy save, the memory points label still shows the pre-purchase amount (8), matching disk")
+	check.call(memory_label.text.find("6") != -1, "after a failed buy save, the fragment balance label still shows the pre-purchase flesh amount (6), matching disk")
 
 	_free(instance)
 	_cleanup(path)

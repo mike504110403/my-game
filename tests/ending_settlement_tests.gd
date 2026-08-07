@@ -17,14 +17,25 @@ extends RefCounted
 ## "ending" target deliberately still resolves to the real "ending_calm" id.
 ## Endings/heirlooms content isn't part of this decouple (only events.json —
 ## the acceptance-criterion-3 swap never touches endings.json/heirlooms.json),
-## so RunSettlement's real MemoryPoints.points_for_run() tone lookup and
-## HeirloomVault.grant_for_ending()'s real "pallid_mask" grant (source_ending
-## "ending_calm" in data/heirlooms.json) keep resolving exactly as before —
-## this file is testing the settlement/save integration, not the event
-## engine's transition rules, so re-deriving those real cross-references
-## would just be re-hardcoding a different real id instead of an equivalent
-## fixture. _db().reload() at the end of run() restores real events.json
-## content for whatever test file runs next.
+## so HeirloomVault.grant_for_ending()'s real "pallid_mask" grant
+## (source_ending "ending_calm" in data/heirlooms.json) keeps resolving
+## exactly as before — this file is testing the settlement/save integration,
+## not the event engine's transition rules, so re-deriving those real
+## cross-references would just be re-hardcoding a different real id instead
+## of an equivalent fixture. _db().reload() at the end of run() restores
+## real events.json content for whatever test file runs next.
+##
+## Fragment economy (ADR 0009, meta-econ wave): this run's known
+## encounter_count of 1 makes MemoryPoints.fragments_for_run(1, "ending_calm")
+## deterministic — depth share floor(1/3)==0 for every system, plus
+## ending_calm's own +4 bonus to mind == {flesh:0, mind:4, vision:0}. Label
+## assertions below no longer pattern-match a specific digit substring (the
+## old points-economy "+11" check) — that was fragile even before this wave
+## (any other number appearing in the rendered text would have collided).
+## Instead they assert non-empty vs. "" to distinguish "settled" from
+## "already-settled skip" (ending.gd's own documented contract — see
+## _settle_once()'s doc comment), and the STRONGER, non-fragile assertions
+## are the direct save.fragments reads after each reload() below.
 
 const EventState := preload("res://src/events/event_state.gd")
 const SaveStore := preload("res://src/meta/save_store.gd")
@@ -77,8 +88,8 @@ func _root() -> Node:
 
 ## Drives a fresh EventState to 'ending_calm' via ev_fx_finale's 'accept'
 ## choice (mirrors scene_smoke_tests.gd's own ending setup) with a known
-## encounter_count of 1, so points_earned is deterministic: MemoryPoints.
-## points_for_run(1, "ending_calm", "good") == 1 + 5 + 5 == 11.
+## encounter_count of 1, so this run's fragment haul is deterministic — see
+## this file's own header note for the exact numbers.
 func _state_at_ending_calm() -> EventState:
 	var state := EventState.new()
 	var rng := RandomNumberGenerator.new()
@@ -108,7 +119,7 @@ func _free(instance: Node) -> void:
 
 ## ★ acceptance criterion: removing ending.gd's SaveStore.save() call would
 ## turn this red — reloading the save after settlement would show no
-## points gained.
+## fragments gained.
 func _test_settlement_persists_and_shows_summary_on_first_ready(check: Callable) -> void:
 	var path := _make_path()
 	_cleanup(path)
@@ -120,11 +131,11 @@ func _test_settlement_persists_and_shows_summary_on_first_ready(check: Callable)
 	var instance := _instantiate_ending()
 
 	var settlement_label: Label = instance.get_node("Layout/SettlementLabel")
-	check.call(settlement_label.text.find("+11") != -1, "ending.gd shows the earned points (11) in the settlement label regardless of active locale (got: '%s')" % settlement_label.text)
 	check.call(settlement_label.text.length() > 0, "ending.gd's settlement label is non-empty on first _ready()")
 
 	var reloaded := SaveStore.new(path).load()
-	check.call(int(reloaded.get("memory_points", -1)) == 11, "settlement after ending.gd's first _ready() persists to disk: reloading the save shows memory_points == 11")
+	var fragments: Dictionary = reloaded.get("fragments", {})
+	check.call(int(fragments.get("mind", -1)) == 4 and int(fragments.get("flesh", -1)) == 0 and int(fragments.get("vision", -1)) == 0, "settlement after ending.gd's first _ready() persists to disk: reloading the save shows fragments {flesh:0, mind:4, vision:0} (got %s)" % str(fragments))
 	check.call((reloaded.get("heirlooms", []) as Array).has("pallid_mask"), "settlement persists the newly granted 'pallid_mask' heirloom to disk")
 	check.call(int(reloaded.get("runs_completed", -1)) == 1, "settlement persists runs_completed == 1 to disk")
 
@@ -137,7 +148,7 @@ func _test_settlement_persists_and_shows_summary_on_first_ready(check: Callable)
 
 ## ★ acceptance criterion (呼叫矩陣: 同一結局畫面 _ready 重入): a second
 ## _ready() call against the SAME EventState instance must not re-settle —
-## reloading the save after both calls must show the SAME memory_points as
+## reloading the save after both calls must show the SAME fragments as
 ## after just the first.
 func _test_reentrant_ready_does_not_double_settle(check: Callable) -> void:
 	var path := _make_path()
@@ -150,7 +161,7 @@ func _test_reentrant_ready_does_not_double_settle(check: Callable) -> void:
 	var instance := _instantiate_ending()
 
 	var after_first := SaveStore.new(path).load()
-	check.call(int(after_first.get("memory_points", -1)) == 11, "reentrancy setup: first _ready() settled for 11 points")
+	check.call(int((after_first.get("fragments", {}) as Dictionary).get("mind", -1)) == 4, "reentrancy setup: first _ready() settled for 4 mind fragments")
 
 	# Simulate a re-entrant _ready() against the exact same EventState
 	# instance (EventState.active is untouched, still `state`).
@@ -159,7 +170,7 @@ func _test_reentrant_ready_does_not_double_settle(check: Callable) -> void:
 	check.call(settlement_label.text == "", "a reentrant _ready() call against the same finished run shows no settlement text (nothing new happened)")
 
 	var after_second := SaveStore.new(path).load()
-	check.call(int(after_second.get("memory_points", -1)) == 11, "a reentrant _ready() call does not add points again — still 11, not 22")
+	check.call(int((after_second.get("fragments", {}) as Dictionary).get("mind", -1)) == 4, "a reentrant _ready() call does not add fragments again — still 4, not 8")
 	check.call(int(after_second.get("runs_completed", -1)) == 1, "a reentrant _ready() call does not increment runs_completed again — still 1, not 2")
 
 	_free(instance)
@@ -190,10 +201,11 @@ func _test_a_new_run_instance_still_settles_independently(check: Callable) -> vo
 	var second_instance := _instantiate_ending()
 
 	var settlement_label: Label = second_instance.get_node("Layout/SettlementLabel")
-	check.call(settlement_label.text.find("+11") != -1, "a second, distinct run instance reaching the same ending settles normally and shows its own points")
+	check.call(settlement_label.text.length() > 0, "a second, distinct run instance reaching the same ending settles normally and shows its own summary")
 
 	var reloaded := SaveStore.new(path).load()
-	check.call(int(reloaded.get("memory_points", -1)) == 22, "two distinct run instances each settling once accumulate points (11 + 11 == 22)")
+	var fragments: Dictionary = reloaded.get("fragments", {})
+	check.call(int(fragments.get("mind", -1)) == 8, "two distinct run instances each settling once accumulate fragments (4 + 4 == 8 mind)")
 	check.call(int(reloaded.get("runs_completed", -1)) == 2, "two distinct run instances each settling once accumulate runs_completed (1 + 1 == 2)")
 
 	_free(second_instance)
@@ -205,8 +217,8 @@ func _test_a_new_run_instance_still_settles_independently(check: Callable) -> vo
 
 ## ★ review fix F2 acceptance criterion: a SaveStore.save() failure after
 ## RunSettlement.settle() has already computed the result must not (a) mark
-## this run instance settled, or (b) show a fabricated "+N" summary for
-## points that were never actually persisted.
+## this run instance settled, or (b) show a fabricated summary for fragments
+## that were never actually persisted.
 ##
 ## Fault injection here can't reuse meta_save_store_tests.gd's own
 ## `_debug_tmp_open_mode` seam directly the way meta_screen_tests.gd's new
@@ -233,7 +245,7 @@ func _test_settlement_save_failure_does_not_mark_settled_and_allows_retry(check:
 	var instance := _instantiate_ending()
 
 	var settlement_label: Label = instance.get_node("Layout/SettlementLabel")
-	check.call(settlement_label.text == tr("ui.ending.save_failed"), "a settlement SaveStore.save() failure shows the save-failure message, not a phantom '+N' summary (got: '%s')" % settlement_label.text)
+	check.call(settlement_label.text == tr("ui.ending.save_failed"), "a settlement SaveStore.save() failure shows the save-failure message, not a phantom summary (got: '%s')" % settlement_label.text)
 	# ★ review-chain complaint (R2, complexity round 2): a
 	# `not FileAccess.file_exists(missing_dir_path)` check used to sit here.
 	# It was always-true regardless of app behavior — missing_dir_path's
@@ -255,9 +267,9 @@ func _test_settlement_save_failure_does_not_mark_settled_and_allows_retry(check:
 	Ending._test_save_path = retry_path
 	instance.propagate_call("_ready")
 
-	check.call(settlement_label.text.find("+11") != -1, "retrying the same run instance after fixing the save path settles normally and shows the earned points")
+	check.call(settlement_label.text.length() > 0 and settlement_label.text != tr("ui.ending.save_failed"), "retrying the same run instance after fixing the save path settles normally and shows a real summary, not the failure message")
 	var reloaded := SaveStore.new(retry_path).load()
-	check.call(int(reloaded.get("memory_points", -1)) == 11, "the retried settlement persists to the working path")
+	check.call(int((reloaded.get("fragments", {}) as Dictionary).get("mind", -1)) == 4, "the retried settlement persists its fragments to the working path")
 
 	_free(instance)
 	EventState.active = null

@@ -3,7 +3,7 @@
     "id": "body_1",
     "name_key": "skill_tree.body_1.name",
     "desc_key": "skill_tree.body_1.desc",
-    "cost": 8,
+    "cost": {"flesh": 6},
     "requires": [],
     "effect": {"op": "max_hp", "value": 5}
   },
@@ -11,7 +11,7 @@
     "id": "body_2",
     "name_key": "skill_tree.body_2.name",
     "desc_key": "skill_tree.body_2.desc",
-    "cost": 12,
+    "cost": {"flesh": 9},
     "requires": ["body_1"],
     "effect": {"op": "max_hp", "value": 5}
   },
@@ -19,7 +19,7 @@
     "id": "body_3",
     "name_key": "skill_tree.body_3.name",
     "desc_key": "skill_tree.body_3.desc",
-    "cost": 20,
+    "cost": {"flesh": 14, "mind": 3},
     "requires": ["body_2"],
     "effect": {"op": "max_hp", "value": 10}
   },
@@ -27,7 +27,7 @@
     "id": "body_4",
     "name_key": "skill_tree.body_4.name",
     "desc_key": "skill_tree.body_4.desc",
-    "cost": 30,
+    "cost": {"flesh": 20, "vision": 5},
     "requires": ["body_3"],
     "effect": {"op": "max_hp", "value": 15}
   },
@@ -35,7 +35,7 @@
     "id": "mind_1",
     "name_key": "skill_tree.mind_1.name",
     "desc_key": "skill_tree.mind_1.desc",
-    "cost": 8,
+    "cost": {"mind": 6},
     "requires": [],
     "effect": {"op": "max_san", "value": 5}
   },
@@ -43,7 +43,7 @@
     "id": "mind_2",
     "name_key": "skill_tree.mind_2.name",
     "desc_key": "skill_tree.mind_2.desc",
-    "cost": 12,
+    "cost": {"mind": 9},
     "requires": ["mind_1"],
     "effect": {"op": "max_san", "value": 5}
   },
@@ -51,7 +51,7 @@
     "id": "mind_3",
     "name_key": "skill_tree.mind_3.name",
     "desc_key": "skill_tree.mind_3.desc",
-    "cost": 20,
+    "cost": {"mind": 14, "flesh": 3},
     "requires": ["mind_2"],
     "effect": {"op": "max_san", "value": 10}
   },
@@ -59,7 +59,7 @@
     "id": "mind_4",
     "name_key": "skill_tree.mind_4.name",
     "desc_key": "skill_tree.mind_4.desc",
-    "cost": 30,
+    "cost": {"mind": 20, "vision": 5},
     "requires": ["mind_3"],
     "effect": {"op": "max_san", "value": 15}
   },
@@ -67,7 +67,7 @@
     "id": "reinc_1",
     "name_key": "skill_tree.reinc_1.name",
     "desc_key": "skill_tree.reinc_1.desc",
-    "cost": 15,
+    "cost": {"flesh": 4, "mind": 4, "vision": 4},
     "requires": [],
     "effect": {"op": "item_slot", "value": 1}
   },
@@ -75,7 +75,7 @@
     "id": "reinc_2",
     "name_key": "skill_tree.reinc_2.name",
     "desc_key": "skill_tree.reinc_2.desc",
-    "cost": 18,
+    "cost": {"vision": 10, "mind": 5},
     "requires": ["reinc_1"],
     "effect": {"op": "foresight", "value": 1}
   },
@@ -83,7 +83,7 @@
     "id": "reinc_3",
     "name_key": "skill_tree.reinc_3.name",
     "desc_key": "skill_tree.reinc_3.desc",
-    "cost": 25,
+    "cost": {"vision": 16, "flesh": 5},
     "requires": ["reinc_2"],
     "effect": {"op": "foresight", "value": 1}
   },
@@ -91,7 +91,7 @@
     "id": "reinc_4",
     "name_key": "skill_tree.reinc_4.name",
     "desc_key": "skill_tree.reinc_4.desc",
-    "cost": 40,
+    "cost": {"vision": 22, "mind": 8, "flesh": 8},
     "requires": ["reinc_3"],
     "effect": {"op": "insight_always", "value": 1}
   }

@@ -1,9 +1,18 @@
 extends Control
-## Reincarnation ("輪迴") screen (P2b) — spends the "memory_points" residue
-## carried across runs on MemoryTree's skill tree, and manages
-## HeirloomVault's equip loadout. Reached from main_menu.gd's "輪迴"
-## button; Back returns there. All player-visible strings go through
-## tr(key); no hardcoded literals.
+## Reincarnation ("輪迴") screen (P2b) — spends the "memory fragments"
+## (flesh/mind/vision, ADR 0009 fragment economy) residue carried across
+## runs on MemoryTree's skill tree, and manages HeirloomVault's equip
+## loadout. Reached from main_menu.gd's "輪迴" button; Back returns there.
+## All player-visible strings go through tr(key); no hardcoded literals.
+##
+## Fragment-economy adaptation (ADR 0009, meta-econ wave): this is a
+## MINIMAL adaptation — meta.tscn's node structure is untouched (a proper
+## tree-graph visualization is explicitly the next wave's job, per the
+## brief). The pre-existing MemoryPointsLabel node is repurposed to show
+## all three systems' balances in one line (see _refresh()); its scene
+## path/name stays "MemoryPointsLabel" even though it's no longer showing a
+## single memory-points scalar, so existing get_node() call sites (tests
+## included) don't need to track a renamed node.
 ##
 ## UI anti-reentrancy (reward.gd lesson, per the brief): MemoryTree.buy()/
 ## HeirloomVault.equip()/unequip() already refuse a second call against the
@@ -76,10 +85,44 @@ func _load_background() -> void:
 
 
 func _refresh() -> void:
-	_memory_points_label.text = tr("ui.meta.memory_points") % int(_save.get("memory_points", 0))
+	_memory_points_label.text = _format_fragment_balance(_save.get("fragments", {}))
 	_runs_completed_label.text = tr("ui.meta.runs_completed") % int(_save.get("runs_completed", 0))
 	_rebuild_tree_list()
 	_rebuild_vault_list()
+
+
+## Fragment economy (ADR 0009): one "label amount" pair per system, joined
+## with a space — e.g. "血肉12 心神5 預視3" — via the same ui.meta.fragment.*
+## + ui.meta.fragment_amount keys _format_cost() below uses for node prices.
+func _format_fragment_balance(fragments: Dictionary) -> String:
+	var parts: Array[String] = []
+	for system in ["flesh", "mind", "vision"]:
+		parts.append(tr("ui.meta.fragment_amount") % [tr(_fragment_label_key(system)), int(fragments.get(system, 0))])
+	return " ".join(parts)
+
+
+## Fragment economy (ADR 0009): a node's cost dictionary may span 1-3
+## systems (skill_tree.json's "0 的系省略" convention — an absent system
+## contributes nothing to the price) — renders only the systems the node
+## actually costs, joined the same way _format_fragment_balance() joins a
+## full three-system balance.
+func _format_cost(cost: Dictionary) -> String:
+	var parts: Array[String] = []
+	for system in ["flesh", "mind", "vision"]:
+		if not cost.has(system):
+			continue
+		parts.append(tr("ui.meta.fragment_amount") % [tr(_fragment_label_key(system)), int(cost.get(system, 0))])
+	return " ".join(parts)
+
+
+func _fragment_label_key(system: String) -> String:
+	match system:
+		"flesh":
+			return "ui.meta.fragment.flesh"
+		"mind":
+			return "ui.meta.fragment.mind"
+		_:
+			return "ui.meta.fragment.vision"
 
 
 ## One row per skill-tree node (all 12, regardless of status — see the
@@ -105,7 +148,7 @@ func _rebuild_tree_list() -> void:
 			buy_button.text = tr("ui.meta.node_status_purchased")
 			buy_button.disabled = true
 		elif _tree.can_buy(id, _save).get("ok", false):
-			buy_button.text = tr("ui.meta.node_cost") % int(node.get("cost", 0))
+			buy_button.text = _format_cost(node.get("cost", {}))
 			buy_button.pressed.connect(_on_buy_pressed.bind(id, buy_button))
 		else:
 			buy_button.text = tr("ui.meta.node_status_locked")

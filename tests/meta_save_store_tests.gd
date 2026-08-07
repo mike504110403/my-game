@@ -36,6 +36,24 @@ func run(check: Callable) -> void:
 	_test_load_repair_does_not_touch_disk(check)
 	_test_load_repair_does_not_mask_structural_violation(check)
 
+	# ★ fragment-economy migration (ADR 0009) — see save_store.gd's own
+	# class-header note. Three-way backward-compat coverage matching the
+	# brief's acceptance criterion 3 (same "visited_events 等級" bar): a
+	# new-format save missing fragments, an old save with memory_points,
+	# and a malformed save with BOTH.
+	_test_load_migrates_memory_points_into_fragments_evenly(check)
+	_test_load_migration_remainder_goes_to_flesh(check)
+	_test_load_does_not_migrate_when_memory_points_is_zero(check)
+	_test_load_new_format_save_missing_fragments_reads_as_zero(check)
+	_test_load_does_not_migrate_when_fragments_already_present(check)
+
+	_test_default_data_includes_zero_fragments(check)
+	_test_save_then_load_round_trips_fragments(check)
+	_test_save_rejects_fragments_non_dict(check)
+	_test_save_rejects_fragments_negative_value(check)
+	_test_save_rejects_fragments_unknown_key(check)
+	_test_save_allows_fragments_with_only_some_systems_present(check)
+
 	_test_save_rejects_negative_memory_points(check)
 	_test_save_rejects_purchased_non_dict(check)
 	_test_save_rejects_purchased_non_bool_value(check)
@@ -253,7 +271,14 @@ func _test_load_repairs_equipped_entry_not_in_heirlooms(check: Callable) -> void
 	var store := SaveStore.new(path)
 
 	var data := store.load()
-	check.call(int(data.get("memory_points", -1)) == 15, "load() repair: memory_points is preserved (15)")
+	# Fragment-economy migration (ADR 0009) runs on the REPAIRED candidate
+	# too (load() calls _migrate_fragments() on both the clean-validate and
+	# repair-then-revalidate paths) — memory_points=15 has no 'fragments'
+	# key, so it migrates to an even 3-way split (15/3==5, no remainder)
+	# and memory_points is dropped, same as the non-repair migration path.
+	var fragments: Dictionary = data.get("fragments", {})
+	check.call(int(fragments.get("flesh", -1)) == 5 and int(fragments.get("mind", -1)) == 5 and int(fragments.get("vision", -1)) == 5, "load() repair: memory_points=15 is migrated to an even fragment split (5/5/5) (got %s)" % str(fragments))
+	check.call(not data.has("memory_points"), "load() repair: the migrated memory_points key is dropped")
 	check.call(bool((data.get("purchased", {}) as Dictionary).get("body_1", false)), "load() repair: purchased map is preserved")
 	check.call(int(data.get("runs_completed", -1)) == 2, "load() repair: runs_completed is preserved (2)")
 	check.call((data.get("heirlooms", []) as Array) == ["pallid_mask"], "load() repair: heirlooms is untouched")
@@ -280,7 +305,11 @@ func _test_load_repairs_duplicate_equipped_entries(check: Callable) -> void:
 	var data := store.load()
 	var equipped: Array = data.get("equipped", [])
 	check.call(equipped.size() == 2 and equipped.has("pallid_mask") and equipped.has("grave_frost"), "load() repair: duplicate equipped entries are deduped, unique legal entries kept (got %s)" % str(equipped))
-	check.call(int(data.get("memory_points", -1)) == 3, "load() repair: memory_points is preserved across a duplicate-equipped repair")
+	# memory_points=3 has no 'fragments' key, so it migrates too (3/3==1,
+	# no remainder) — same fragment-economy migration note as the sibling
+	# repair test above.
+	var fragments: Dictionary = data.get("fragments", {})
+	check.call(int(fragments.get("flesh", -1)) == 1 and int(fragments.get("mind", -1)) == 1 and int(fragments.get("vision", -1)) == 1, "load() repair: memory_points=3 is migrated across a duplicate-equipped repair (1/1/1) (got %s)" % str(fragments))
 
 	_cleanup(path)
 
@@ -334,6 +363,207 @@ func _test_load_repair_does_not_mask_structural_violation(check: Callable) -> vo
 	check.call(data == store.default_data(), "load() with a structural violation (negative memory_points) alongside a repairable equipped violation still falls back to default_data()")
 	check.call(FileAccess.file_exists(path + ".corrupt"), "load() with a structural violation still quarantines, even when an equipped-only fix would otherwise have been possible")
 
+	_cleanup(path)
+
+
+# ---------------------------------------------------------------------------
+# ★ fragment-economy migration (ADR 0009)
+# ---------------------------------------------------------------------------
+
+## Old save, memory_points > 0, no 'fragments' key: 42 / 3 == 14 exactly (no
+## remainder) — migrates to an even three-way split with memory_points
+## dropped entirely from the returned Dictionary.
+func _test_load_migrates_memory_points_into_fragments_evenly(check: Callable) -> void:
+	var path := _make_path()
+	_cleanup(path)
+	var raw := {
+		"version": 1,
+		"memory_points": 42,
+		"purchased": {"body_1": true},
+		"heirlooms": [],
+		"equipped": [],
+		"runs_completed": 1,
+	}
+	_write_raw(path, JSON.stringify(raw))
+	var store := SaveStore.new(path)
+
+	var data := store.load()
+	var fragments: Dictionary = data.get("fragments", {})
+	check.call(int(fragments.get("flesh", -1)) == 14 and int(fragments.get("mind", -1)) == 14 and int(fragments.get("vision", -1)) == 14, "load() migrates memory_points=42 into an even 14/14/14 fragment split (got %s)" % str(fragments))
+	check.call(not data.has("memory_points"), "load() removes the now-stale memory_points key once migrated")
+	check.call(bool((data.get("purchased", {}) as Dictionary).get("body_1", false)), "migration preserves unrelated fields (purchased) untouched")
+
+	_cleanup(path)
+
+
+## memory_points=10: 10/3 == 3 remainder 1 — the remainder goes to flesh
+## (flesh=3+1=4, mind=3, vision=3), per the brief's "餘數給血肉" rule.
+func _test_load_migration_remainder_goes_to_flesh(check: Callable) -> void:
+	var path := _make_path()
+	_cleanup(path)
+	var raw := {
+		"version": 1,
+		"memory_points": 10,
+		"purchased": {},
+		"heirlooms": [],
+		"equipped": [],
+		"runs_completed": 0,
+	}
+	_write_raw(path, JSON.stringify(raw))
+	var store := SaveStore.new(path)
+
+	var data := store.load()
+	var fragments: Dictionary = data.get("fragments", {})
+	check.call(int(fragments.get("flesh", -1)) == 4, "load() migration remainder (10%%3==1) goes to flesh (3+1==4) (got %s)" % str(fragments))
+	check.call(int(fragments.get("mind", -1)) == 3 and int(fragments.get("vision", -1)) == 3, "load() migration gives mind/vision the even floor share (3 each, no remainder) (got %s)" % str(fragments))
+
+	_cleanup(path)
+
+
+## ★ mutation guard (brief acceptance criterion a): a save with
+## memory_points <= 0 and no 'fragments' key has nothing to migrate — this
+## is the "缺 fragments 的新格式檔" case (a legal v1 save that simply never
+## had a fragments key, e.g. never earned/spent under the points economy).
+## fragments stays absent (reads as 0 via the OPTIONAL-field convention),
+## and memory_points is left as-is rather than synthesizing a fragments key
+## out of nothing.
+func _test_load_does_not_migrate_when_memory_points_is_zero(check: Callable) -> void:
+	var path := _make_path()
+	_cleanup(path)
+	var raw := {
+		"version": 1,
+		"memory_points": 0,
+		"purchased": {},
+		"heirlooms": [],
+		"equipped": [],
+		"runs_completed": 0,
+	}
+	_write_raw(path, JSON.stringify(raw))
+	var store := SaveStore.new(path)
+
+	var data := store.load()
+	check.call(not data.has("fragments"), "load() does not synthesize a fragments key when memory_points is 0 (nothing to migrate)")
+	check.call((data.get("fragments", {}) as Dictionary).is_empty() or int((data.get("fragments", {}) as Dictionary).get("flesh", 0)) == 0, "an absent fragments key still reads as 0 via the get(key, {}) convention every reader uses")
+
+	_cleanup(path)
+
+
+## Same "nothing to migrate" case as above, but via a save that never had a
+## memory_points key at all (a genuinely new-format save) — this is the
+## other half of the "缺 fragments 的新格式檔" acceptance criterion.
+func _test_load_new_format_save_missing_fragments_reads_as_zero(check: Callable) -> void:
+	var path := _make_path()
+	_cleanup(path)
+	var raw := {
+		"version": 1,
+		"purchased": {},
+		"heirlooms": [],
+		"equipped": [],
+		"runs_completed": 0,
+	}
+	_write_raw(path, JSON.stringify(raw))
+	var store := SaveStore.new(path)
+
+	var data := store.load()
+	check.call(not data.has("fragments"), "load() does not synthesize a fragments key for a save that never had memory_points either")
+	check.call(int((data.get("fragments", {}) as Dictionary).get("flesh", 0)) == 0, "the missing fragments key reads back as 0 for every system via the get(key, {}) convention")
+
+	_cleanup(path)
+
+
+## ★ mutation guard (brief acceptance criterion 3's "畸形檔以 fragments 為
+## 準"): a save carrying BOTH a stale memory_points AND a real fragments key
+## (hand-edited, or written by a since-migrated build) must never be
+## re-migrated on top of already-real fragment progress — fragments wins,
+## memory_points is left exactly as found.
+func _test_load_does_not_migrate_when_fragments_already_present(check: Callable) -> void:
+	var path := _make_path()
+	_cleanup(path)
+	var raw := {
+		"version": 1,
+		"memory_points": 999,
+		"purchased": {},
+		"heirlooms": [],
+		"equipped": [],
+		"runs_completed": 0,
+		"fragments": {"flesh": 1, "mind": 2, "vision": 3},
+	}
+	_write_raw(path, JSON.stringify(raw))
+	var store := SaveStore.new(path)
+
+	var data := store.load()
+	var fragments: Dictionary = data.get("fragments", {})
+	check.call(int(fragments.get("flesh", -1)) == 1 and int(fragments.get("mind", -1)) == 2 and int(fragments.get("vision", -1)) == 3, "load() leaves an already-present fragments key completely untouched, ignoring memory_points=999 entirely (got %s)" % str(fragments))
+	check.call(int(data.get("memory_points", -1)) == 999, "memory_points is left exactly as found when fragments already exists — no migration attempted")
+
+	_cleanup(path)
+
+
+# ---------------------------------------------------------------------------
+# ★ fragments shape (ADR 0009, OPTIONAL field, same treatment as
+# visited_events)
+# ---------------------------------------------------------------------------
+
+func _test_default_data_includes_zero_fragments(check: Callable) -> void:
+	var store := SaveStore.new(_make_path())
+	var data := store.default_data()
+	var fragments: Dictionary = data.get("fragments", {})
+	check.call(int(fragments.get("flesh", -1)) == 0 and int(fragments.get("mind", -1)) == 0 and int(fragments.get("vision", -1)) == 0, "default_data() starts every fragment system at 0 (got %s)" % str(fragments))
+
+
+func _test_save_then_load_round_trips_fragments(check: Callable) -> void:
+	var path := _make_path()
+	_cleanup(path)
+	var store := SaveStore.new(path)
+	var data := store.default_data()
+	data["fragments"] = {"flesh": 7, "mind": 12, "vision": 3}
+
+	check.call(store.save(data), "save() accepts a schema-legal fragments payload")
+	var reloaded := store.load()
+	var fragments: Dictionary = reloaded.get("fragments", {})
+	check.call(int(fragments.get("flesh", -1)) == 7 and int(fragments.get("mind", -1)) == 12 and int(fragments.get("vision", -1)) == 3, "round-tripped fragments survive save()+load() (got %s)" % str(fragments))
+
+	_cleanup(path)
+
+
+func _test_save_rejects_fragments_non_dict(check: Callable) -> void:
+	var path := _make_path()
+	var store := SaveStore.new(path)
+	var data := store.default_data()
+	data["fragments"] = [1, 2, 3]
+	check.call(not store.save(data), "save() rejects fragments as a non-dictionary (Array)")
+	_cleanup(path)
+
+
+func _test_save_rejects_fragments_negative_value(check: Callable) -> void:
+	var path := _make_path()
+	var store := SaveStore.new(path)
+	var data := store.default_data()
+	data["fragments"] = {"flesh": -1, "mind": 0, "vision": 0}
+	check.call(not store.save(data), "save() rejects a negative fragment value")
+	_cleanup(path)
+
+
+func _test_save_rejects_fragments_unknown_key(check: Callable) -> void:
+	var path := _make_path()
+	var store := SaveStore.new(path)
+	var data := store.default_data()
+	data["fragments"] = {"flesh": 1, "soul": 5}
+	check.call(not store.save(data), "save() rejects a fragments dictionary with an unrecognized system key")
+	_cleanup(path)
+
+
+## A fragments dict missing one or more systems is legal (missing == 0,
+## same "0 的系省略" convention skill_tree.json's cost dicts use).
+func _test_save_allows_fragments_with_only_some_systems_present(check: Callable) -> void:
+	var path := _make_path()
+	_cleanup(path)
+	var store := SaveStore.new(path)
+	var data := store.default_data()
+	data["fragments"] = {"flesh": 5}
+	check.call(store.save(data), "save() accepts a fragments dictionary with only one of the three systems present")
+	var reloaded := store.load()
+	check.call(int((reloaded.get("fragments", {}) as Dictionary).get("mind", 0)) == 0, "a system absent from a legally-saved fragments dict reads back as 0")
 	_cleanup(path)
 
 
