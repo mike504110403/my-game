@@ -7,77 +7,77 @@
     {
       "id": "body_1",
       "prompt": "A square icon for a skill tree node representing physical resilience. A simple silhouette of a human torso with muscular curves, outlined in bold black ink. Tier 1 basic form.",
-      "out": "assets/art/skill_tree/body_1.png"
+      "out": "skill_tree/body_1.png"
     },
     {
       "id": "body_2",
       "prompt": "A square icon for a skill tree node representing enhanced body strength. A muscular human figure with defined musculature and armor plating visible, outlined in bold black ink. Tier 2 strengthened form, more complex than body_1.",
-      "out": "assets/art/skill_tree/body_2.png"
+      "out": "skill_tree/body_2.png"
     },
     {
       "id": "body_3",
       "prompt": "A square icon for a skill tree node representing iron willpower and physical perfection. A fully armored warrior figure with ornate details and intricate patterns, outlined in bold black ink. Tier 3 fortified form, more elaborate than body_2.",
-      "out": "assets/art/skill_tree/body_3.png"
+      "out": "skill_tree/body_3.png"
     },
     {
       "id": "body_4",
-      "prompt": "A square icon for a skill tree node representing ultimate physical transcendence. An imposing armored figure with flowing cape and intricate geometric patterns filling the composition, outlined in bold black ink with blood-red highlights. Tier 4 ultimate form.",
-      "out": "assets/art/skill_tree/body_4.png"
+      "prompt": "A square icon for a skill tree node showing the strongest armor state. A heavily armored warrior torso with the densest plate coverage, ornate helm visible above shoulders, layered armor details, and geometric inscriptions filling the composition. Bold black ink outlines with blood-red accents on central breastplate. No text, no letters, no numerals, no captions, no labels, no words.",
+      "out": "skill_tree/body_4.png"
     },
     {
       "id": "mind_1",
       "prompt": "A square icon for a skill tree node representing mental clarity. A simple candle flame outlined in bold black ink, steady and upright. Tier 1 basic form.",
-      "out": "assets/art/skill_tree/mind_1.png"
+      "out": "skill_tree/mind_1.png"
     },
     {
       "id": "mind_2",
       "prompt": "A square icon for a skill tree node representing growing mental power. A candle flame that burns brighter with intricate swirling patterns around it, outlined in bold black ink. Tier 2 heightened form, more complex than mind_1.",
-      "out": "assets/art/skill_tree/mind_2.png"
+      "out": "skill_tree/mind_2.png"
     },
     {
       "id": "mind_3",
       "prompt": "A square icon for a skill tree node representing piercing insight. Multiple layered flame forms with radiating light patterns and sacred geometry, outlined in bold black ink. Tier 3 enlightened form, more elaborate than mind_2.",
-      "out": "assets/art/skill_tree/mind_3.png"
+      "out": "skill_tree/mind_3.png"
     },
     {
       "id": "mind_4",
-      "prompt": "A square icon for a skill tree node representing transcendent consciousness. A blazing star-like flame with multiple rays extending outward and intricate mandala patterns, outlined in bold black ink with blood-red highlights. Tier 4 ultimate form.",
-      "out": "assets/art/skill_tree/mind_4.png"
+      "prompt": "A square icon for a skill tree node showing the most complex flame consciousness. A multi-layered star-burst flame with intricate concentric mandala rings, radiating flame petals, and swirling sacred geometry patterns. Bold black ink with dense layering and blood-red highlights in the brightest flame core. The most ornate evolution of the flame motif. No text, no letters, no numerals, no captions, no labels, no words.",
+      "out": "skill_tree/mind_4.png"
     },
     {
       "id": "reinc_1",
       "prompt": "A square icon for a skill tree node representing cycles of rebirth. A simple spiral or cyclical symbol, outlined in bold black ink. Tier 1 basic form.",
-      "out": "assets/art/skill_tree/reinc_1.png"
+      "out": "skill_tree/reinc_1.png"
     },
     {
       "id": "reinc_2",
       "prompt": "A square icon for a skill tree node representing deepening cycles. A human eye with a spiral pupil, outlined in bold black ink. Tier 2 awakened form, more complex than reinc_1.",
-      "out": "assets/art/skill_tree/reinc_2.png"
+      "out": "skill_tree/reinc_2.png"
     },
     {
       "id": "reinc_3",
       "prompt": "A square icon for a skill tree node representing cosmic cycles. Multiple concentric circles with an all-seeing eye in the center and swirling vortex patterns, outlined in bold black ink. Tier 3 mystical form, more elaborate than reinc_2.",
-      "out": "assets/art/skill_tree/reinc_3.png"
+      "out": "skill_tree/reinc_3.png"
     },
     {
       "id": "reinc_4",
       "prompt": "A square icon for a skill tree node representing absolute reincarnation mastery. A hypnotic vortex with multiple nested spirals, celestial symbols, and an all-seeing eye in a cosmic maelstrom, outlined in bold black ink with blood-red highlights. Tier 4 ultimate form.",
-      "out": "assets/art/skill_tree/reinc_4.png"
+      "out": "skill_tree/reinc_4.png"
     },
     {
       "id": "fragment_flesh",
       "prompt": "A square icon representing a shattered crystal fragment of flesh and matter. A jagged, fractured crystal shape with organic curves, outlined in bold black ink. Multiple sharp edges and cracks radiating inward.",
-      "out": "assets/art/skill_tree/fragment_flesh.png"
+      "out": "skill_tree/fragment_flesh.png"
     },
     {
       "id": "fragment_mind",
       "prompt": "A square icon representing a shattered crystal fragment of consciousness and mind. A geometric, angular fractured crystal with ethereal swirling patterns and flame-like wisps, outlined in bold black ink.",
-      "out": "assets/art/skill_tree/fragment_mind.png"
+      "out": "skill_tree/fragment_mind.png"
     },
     {
       "id": "fragment_vision",
       "prompt": "A square icon representing a shattered crystal fragment of sight and cosmic knowledge. A splintered crystal shard with star-like points and an eye symbol at the core, outlined in bold black ink with blood-red highlights on the eye.",
-      "out": "assets/art/skill_tree/fragment_vision.png"
+      "out": "skill_tree/fragment_vision.png"
     }
   ]
 }
