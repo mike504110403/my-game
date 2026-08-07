@@ -348,7 +348,7 @@ func _test_real_chapters_json_passes_validate(check: Callable) -> void:
 		for e in errors:
 			print("  ChapterDB.validate() error: %s" % e)
 	check.call(errors.is_empty(), "the real data/chapters.json validates cleanly (schema + id-existence + translations)")
-	check.call(db.all_chapters().size() >= 2, "the real data/chapters.json defines at least the 2 placeholder chapters this wave ships (got %d) -- 本波出貨 2 章，加新章屬預期，不是回歸" % db.all_chapters().size())
+	check.call(db.all_chapters().size() >= 2, "the real data/chapters.json defines at least the 2 placeholder chapters this wave ships (got %d) -- this wave ships 2 chapters; more being added later is expected, not a regression" % db.all_chapters().size())
 
 
 # ---------------------------------------------------------------------------

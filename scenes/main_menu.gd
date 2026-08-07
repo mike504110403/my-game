@@ -79,7 +79,7 @@ func _load_background() -> void:
 
 func _on_start_pressed() -> void:
 	SFX.play("click")
-	# validate_data() specifically, on all three sources, NEVER validate()
+	# validate_data() specifically, on all four sources, NEVER validate()
 	# — see this scene's class-header doc comment for the full P1/P2b
 	# CSV-coupling rationale this gate's shape depends on. Soft lock: refuse
 	# to start a run against known-bad data instead of handing the player a
