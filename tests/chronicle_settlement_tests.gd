@@ -22,6 +22,7 @@ const EventState := preload("res://src/events/event_state.gd")
 const RunSettlement := preload("res://src/meta/run_settlement.gd")
 const SaveStore := preload("res://src/meta/save_store.gd")
 const ChapterDB := preload("res://src/data/chapter_db.gd")
+const MemoryPoints := preload("res://src/meta/memory_points.gd")
 
 var _path_counter := 0
 
@@ -219,6 +220,14 @@ func _test_settled_fields_feed_chapter_unlock_evaluation(check: Callable) -> voi
 ## quarantine, every pre-existing field intact — reading the two new
 ## fields back as empty via save.get(key, []), the same convention every
 ## reader (RunSettlement, scenes/chronicle.gd) uses.
+##
+## Fragment-economy migration (ADR 0009, meta-econ wave): this old save
+## also carries memory_points=42 and no 'fragments' key, so SaveStore.load()
+## migrates it (see save_store.gd's own class-header note and
+## meta_save_store_tests.gd's dedicated migration coverage) — 42 splits
+## evenly 3-ways (42/3==14, no remainder) and memory_points is dropped. That
+## migration is orthogonal to (and doesn't interfere with) this test's real
+## subject, the visited_events/achieved_endings backward-compat behavior.
 func _test_old_save_missing_fields_loads_as_empty_sets(check: Callable) -> void:
 	var path := _make_path("old_save")
 	_cleanup(path)
@@ -238,7 +247,9 @@ func _test_old_save_missing_fields_loads_as_empty_sets(check: Callable) -> void:
 	var loaded := store.load()
 
 	check.call(not FileAccess.file_exists(path + ".corrupt"), "an old save missing visited_events/achieved_endings is NOT quarantined")
-	check.call(int(loaded.get("memory_points", -1)) == 42, "old save's memory_points survives untouched")
+	check.call(not loaded.has("memory_points"), "old save's memory_points (42, >0) is migrated away and dropped by load() (fragment-economy wave)")
+	var fragments: Dictionary = loaded.get("fragments", {})
+	check.call(int(fragments.get("flesh", -1)) == 14 and int(fragments.get("mind", -1)) == 14 and int(fragments.get("vision", -1)) == 14, "the migrated 42 memory_points splits evenly 3-ways with no remainder (14/14/14) (got %s)" % str(fragments))
 	check.call((loaded.get("heirlooms", []) as Array) == ["pallid_mask"], "old save's heirlooms survives untouched")
 	check.call(int(loaded.get("runs_completed", -1)) == 3, "old save's runs_completed survives untouched")
 	check.call(not loaded.has("visited_events"), "old save's load() does not synthesize a visited_events key that was never in the file (absence is what every reader's save.get(key, []) convention relies on)")
@@ -249,12 +260,13 @@ func _test_old_save_missing_fields_loads_as_empty_sets(check: Callable) -> void:
 	_cleanup(path)
 
 
-## Loads that same old save, settles a fresh run on top of it, and confirms
-## the pre-existing fields (memory_points, runs_completed) accumulate
-## normally while visited_events/achieved_endings go from absent to
-## populated — proving the optional-field schema doesn't just tolerate old
-## saves at load time but also lets settle()/save() round-trip them forward
-## cleanly.
+## Loads that same style of old save, settles a fresh run on top of it, and
+## confirms the pre-existing fields (post-migration fragments, runs_completed)
+## accumulate normally while visited_events/achieved_endings go from absent
+## to populated — proving the optional-field schema doesn't just tolerate
+## old saves at load time but also lets settle()/save() round-trip them
+## forward cleanly, on top of a save that was JUST migrated into the
+## fragment economy in this same load() call.
 func _test_settle_on_old_save_adds_fields_without_disturbing_others(check: Callable) -> void:
 	var path := _make_path("old_save_settle")
 	_cleanup(path)
@@ -272,21 +284,30 @@ func _test_settle_on_old_save_adds_fields_without_disturbing_others(check: Calla
 
 	var store := SaveStore.new(path)
 	var save := store.load()
+	check.call(not save.has("memory_points"), "loading the old save migrates memory_points away before settle() ever runs")
+	var migrated: Dictionary = (save.get("fragments", {}) as Dictionary).duplicate()
+	check.call(int(migrated.get("flesh", -1)) == 4 and int(migrated.get("mind", -1)) == 3 and int(migrated.get("vision", -1)) == 3, "10 memory_points migrates to flesh:4 (3+1 remainder), mind:3, vision:3 (got %s)" % str(migrated))
 
 	var state := EventState.new()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 31
 	state.setup_run(rng, {"entry_event": "ev_fx_settle_entry"})
 	state.choose(_choice_index(state, "die"))
+	var earned := MemoryPoints.fragments_for_run(state.encounter_count(), state.outcome())
 	RunSettlement.settle(state.encounter_count(), state.outcome(), save, state.visited_events())
 
-	check.call(int(save.get("runs_completed", -1)) == 2, "settling on top of an old save increments runs_completed from its existing value (1 -> 2)")
+	check.call(int(save.get("runs_completed", -1)) == 2, "settling on top of an old (migrated) save increments runs_completed from its existing value (1 -> 2)")
 	check.call((save.get("visited_events", []) as Array) == ["ev_fx_settle_entry"], "settling on top of an old save populates visited_events from scratch")
 	check.call((save.get("achieved_endings", []) as Array) == ["ending_death"], "settling on top of an old save populates achieved_endings from scratch")
 
-	check.call(store.save(save), "the settled result (old fields + new fields together) passes SaveStore.save()'s own validate()")
+	var fragments_after: Dictionary = save["fragments"]
+	check.call(int(fragments_after.get("flesh", -1)) == migrated.get("flesh", 0) + int(earned.get("flesh", 0)), "settle() adds this run's earned flesh onto the migrated baseline, not overwriting it")
+	check.call(int(fragments_after.get("mind", -1)) == migrated.get("mind", 0) + int(earned.get("mind", 0)), "settle() adds this run's earned mind onto the migrated baseline, not overwriting it")
+	check.call(int(fragments_after.get("vision", -1)) == migrated.get("vision", 0) + int(earned.get("vision", 0)), "settle() adds this run's earned vision onto the migrated baseline, not overwriting it")
+
+	check.call(store.save(save), "the settled result (migrated fields + new fields together) passes SaveStore.save()'s own validate()")
 	var reloaded := store.load()
 	check.call((reloaded.get("visited_events", []) as Array) == ["ev_fx_settle_entry"], "the new fields round-trip through a real save()/load() cycle")
-	check.call(int(reloaded.get("memory_points", -1)) == int(save.get("memory_points", -1)), "memory_points round-trips unchanged alongside the new fields")
+	check.call((reloaded.get("fragments", {}) as Dictionary) == fragments_after, "fragments round-trip unchanged alongside the new fields")
 
 	_cleanup(path)

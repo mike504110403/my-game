@@ -1,11 +1,11 @@
 class_name RunSettlement
 extends RefCounted
 ## RunSettlement — bridges a finished EventState run into P2a's meta
-## progression (MemoryPoints, HeirloomVault), on behalf of scenes/ending.gd
-## (P2b integration debt #6).
+## progression (fragment economy + HeirloomVault), on behalf of
+## scenes/ending.gd (P2b integration debt #6).
 ##
 ## settle() is pure with respect to persistence: it mutates `save` in place
-## (memory_points, heirlooms, runs_completed, and — chronicle-engine wave,
+## (fragments, heirlooms, runs_completed, and — chronicle-engine wave,
 ## ADR 0007 — visited_events/achieved_endings) and returns a summary of what
 ## changed, but never touches SaveStore itself — same "mutate save in place,
 ## caller writes it" contract MemoryTree.buy()/HeirloomVault.grant_for_ending()
@@ -24,29 +24,40 @@ extends RefCounted
 ## (meta_run_settlement_tests.gd's existing 3-arg calls) keeps compiling
 ## unchanged and simply contributes nothing new to that field.
 ##
-## Unlike MemoryTree/HeirloomVault, this class is NOT self-contained from
-## the P1 event engine — it needs the ending's `tone` (good/bad) to compute
-## MemoryPoints.points_for_run()'s bonus, and the only source of truth for
-## that is EventDB. It reaches the EventDB autoload the same non-Node-
-## friendly way EventState._event_db() does (Engine.get_main_loop() ->
-## SceneTree.root), since — like EventState — it's a RefCounted with no
-## scene-tree node of its own.
+## Fragment economy (ADR 0009): the currency this settles into `save` is now
+## the three-system flesh/mind/vision fragments MemoryTree.buy() spends, via
+## MemoryPoints.fragments_for_run() — see that module's own doc comment for
+## the formula. This is a strict simplification versus the old points-
+## economy settle(): fragments_for_run() is keyed purely off `ending_id`
+## string identity, so — unlike the old points_for_run(), which needed the
+## ending's "good"/"bad" tone from EventDB — this module no longer needs any
+## EventDB/SceneTree lookup at all and is fully self-contained/pure again.
+## save["fragments"]' per-system totals are ADDED onto (never overwrite)
+## whatever a prior run already accumulated, same union discipline as
+## visited_events/achieved_endings.
+##
+## Unlike MemoryTree, this class IS self-contained from the P1 event engine
+## now (the EventDB tone lookup the old points economy needed is gone) —
+## HeirloomVault.grant_for_ending() is itself already self-contained
+## (heirlooms.json is keyed by ending id directly, no tone needed either).
 
 const MemoryPoints := preload("res://src/meta/memory_points.gd")
 const HeirloomVault := preload("res://src/meta/heirloom_vault.gd")
 
+const FRAGMENT_SYSTEMS: Array[String] = ["flesh", "mind", "vision"]
 
-## Settles one finished run into `save`: looks up `ending_id`'s tone,
-## computes memory points via MemoryPoints.points_for_run(), adds them to
-## save.memory_points, grants any heirlooms HeirloomVault.grant_for_ending()
-## says are newly due, and increments save.runs_completed. Also merges
-## `visited_events` and `ending_id` into save.visited_events/
-## save.achieved_endings (see the class header's chronicle-engine note).
-## Returns {points_earned: int, new_heirlooms: Array[String]}.
+
+## Settles one finished run into `save`: computes this run's fragment
+## haul via MemoryPoints.fragments_for_run(encounter_count, ending_id) and
+## adds it onto save.fragments (per-system), grants any heirlooms
+## HeirloomVault.grant_for_ending() says are newly due, and increments
+## save.runs_completed. Also merges `visited_events` and `ending_id` into
+## save.visited_events/save.achieved_endings (see the class header's
+## chronicle-engine note). Returns {fragments_earned: Dictionary,
+## new_heirlooms: Array[String]}.
 static func settle(encounter_count: int, ending_id: String, save: Dictionary, visited_events: Array = []) -> Dictionary:
-	var tone := _ending_tone(ending_id)
-	var points := MemoryPoints.points_for_run(encounter_count, ending_id, tone)
-	save["memory_points"] = int(save.get("memory_points", 0)) + points
+	var fragments_earned := MemoryPoints.fragments_for_run(encounter_count, ending_id)
+	_merge_fragments(save, fragments_earned)
 
 	var vault := HeirloomVault.new()
 	var new_heirlooms: Array = vault.grant_for_ending(ending_id, save)
@@ -56,7 +67,21 @@ static func settle(encounter_count: int, ending_id: String, save: Dictionary, vi
 	_merge_visited_events(save, visited_events)
 	_merge_achieved_ending(save, ending_id)
 
-	return {"points_earned": points, "new_heirlooms": new_heirlooms}
+	return {"fragments_earned": fragments_earned, "new_heirlooms": new_heirlooms}
+
+
+## Adds `earned`'s per-system amounts onto save["fragments"] (never
+## overwrite) — same union discipline _merge_visited_events()/
+## _merge_achieved_ending() use for their own fields, just additive instead
+## of set-like since fragments are a quantity, not a membership set.
+static func _merge_fragments(save: Dictionary, earned: Dictionary) -> void:
+	var fragments: Dictionary = (save.get("fragments", {}) as Dictionary).duplicate()
+	for system in FRAGMENT_SYSTEMS:
+		var gain := int(earned.get(system, 0))
+		if gain == 0:
+			continue
+		fragments[system] = int(fragments.get(system, 0)) + gain
+	save["fragments"] = fragments
 
 
 ## Unions `visited_events` into save["visited_events"] — set-like (no
@@ -81,21 +106,3 @@ static func _merge_achieved_ending(save: Dictionary, ending_id: String) -> void:
 	if not merged.has(ending_id):
 		merged.append(ending_id)
 	save["achieved_endings"] = merged
-
-
-## Returns "" if EventDB can't be reached or `ending_id` is unknown — the
-## same "missing data degrades gracefully, never crashes" discipline the
-## rest of this codebase's meta modules use. An empty tone simply means
-## MemoryPoints.points_for_run() won't grant the "good" bonus; it's not
-## treated as an error here (EventDB.validate_data()'s own required-ids
-## check is what guards against a genuinely missing ending id reaching this
-## far in a real run).
-static func _ending_tone(ending_id: String) -> String:
-	var main_loop := Engine.get_main_loop()
-	if not (main_loop is SceneTree):
-		return ""
-	var db := (main_loop as SceneTree).root.get_node_or_null("EventDB")
-	if db == null:
-		return ""
-	var ending: Dictionary = db.get_ending(ending_id)
-	return String(ending.get("tone", ""))

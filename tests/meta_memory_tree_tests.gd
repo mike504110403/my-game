@@ -6,10 +6,12 @@ extends RefCounted
 ##
 ## Shape/content tests run against the real res://data/skill_tree.json
 ## (12-node placeholder set: body_1..4 / mind_1..4 / reinc_1..4 — see
-## .claude/briefs/p2a-meta-core.md for the definition). Schema-error cases
-## use the same fixture-injection technique as EventDB's tests (mutate the
-## live instance's loaded dictionaries directly, call the real validate(),
-## then reload() to restore real on-disk data for every test after).
+## .claude/briefs/p2a-meta-core.md for the definition, ADR 0009 for the
+## fragment-economy cost table this file now exercises: body_1 {flesh:6},
+## body_2 {flesh:9}, body_3 {flesh:14,mind:3}). Schema-error cases use the
+## same fixture-injection technique as EventDB's tests (mutate the live
+## instance's loaded dictionaries directly, call the real validate(), then
+## reload() to restore real on-disk data for every test after).
 
 const MemoryTree := preload("res://src/meta/memory_tree.gd")
 
@@ -24,13 +26,21 @@ func run(check: Callable) -> void:
 	_test_all_nodes_returns_independent_copies(check)
 
 	_test_can_buy_rejects_unknown_node(check)
-	_test_can_buy_rejects_insufficient_points(check)
+	_test_can_buy_rejects_insufficient_fragments(check)
 	_test_can_buy_rejects_requires_not_met(check)
 	_test_can_buy_accepts_when_conditions_met(check)
+	_test_can_buy_rejects_when_only_one_of_two_systems_is_short(check)
 
-	_test_buy_success_deducts_points_and_marks_purchased(check)
+	_test_buy_success_deducts_fragments_and_marks_purchased(check)
+	_test_buy_deducts_across_every_system_a_multi_system_cost_touches(check)
 	_test_buy_duplicate_rejected_no_double_charge(check)
 	_test_buy_failure_leaves_save_unchanged(check)
+	_test_buy_insufficient_fragments_deducts_nothing_from_any_system(check)
+
+	_test_missing_for_unknown_node_returns_empty(check)
+	_test_missing_for_fully_affordable_returns_empty(check)
+	_test_missing_for_reports_shortfall_only_for_short_systems(check)
+	_test_missing_for_omits_systems_the_node_does_not_cost(check)
 
 	_test_aggregate_effects_sums_max_hp(check)
 	_test_aggregate_effects_sums_max_san(check)
@@ -44,6 +54,8 @@ func run(check: Callable) -> void:
 	_test_validate_rejects_cycle(check)
 	_test_validate_rejects_cost_zero(check)
 	_test_validate_rejects_cost_negative(check)
+	_test_validate_rejects_cost_empty(check)
+	_test_validate_rejects_cost_unknown_system(check)
 	_test_validate_rejects_missing_name_key(check)
 	_test_validate_rejects_missing_desc_key(check)
 	_test_validate_rejects_duplicate_id(check)
@@ -53,11 +65,11 @@ func run(check: Callable) -> void:
 func _fresh_save() -> Dictionary:
 	return {
 		"version": 1,
-		"memory_points": 0,
 		"purchased": {},
 		"heirlooms": [],
 		"equipped": [],
 		"runs_completed": 0,
+		"fragments": {"flesh": 0, "mind": 0, "vision": 0},
 	}
 
 
@@ -164,25 +176,24 @@ func _test_all_nodes_returns_independent_copies(check: Callable) -> void:
 func _test_can_buy_rejects_unknown_node(check: Callable) -> void:
 	var tree := MemoryTree.new()
 	var save := _fresh_save()
-	save["memory_points"] = 999
+	save["fragments"] = {"flesh": 999, "mind": 999, "vision": 999}
 	var result := tree.can_buy("does_not_exist", save)
 	check.call(not result.get("ok", true), "can_buy() rejects an unknown node id")
 	check.call(String(result.get("reason", "")) == "unknown_node", "can_buy() reason for unknown id is 'unknown_node'")
 
 
-func _test_can_buy_rejects_insufficient_points(check: Callable) -> void:
+func _test_can_buy_rejects_insufficient_fragments(check: Callable) -> void:
 	var tree := MemoryTree.new()
 	var save := _fresh_save()
-	save["memory_points"] = 0
-	var result := tree.can_buy("body_1", save)
-	check.call(not result.get("ok", true), "can_buy() rejects when memory_points < cost")
-	check.call(String(result.get("reason", "")) == "insufficient_points", "can_buy() reason for insufficient points is 'insufficient_points'")
+	var result := tree.can_buy("body_1", save)  # body_1 costs {flesh:6}; fresh save has 0
+	check.call(not result.get("ok", true), "can_buy() rejects when a node's fragment cost exceeds what's available")
+	check.call(String(result.get("reason", "")) == "insufficient_fragments", "can_buy() reason for insufficient fragments is 'insufficient_fragments'")
 
 
 func _test_can_buy_rejects_requires_not_met(check: Callable) -> void:
 	var tree := MemoryTree.new()
 	var save := _fresh_save()
-	save["memory_points"] = 999
+	save["fragments"] = {"flesh": 999, "mind": 999, "vision": 999}
 	var result := tree.can_buy("body_2", save)
 	check.call(not result.get("ok", true), "can_buy() rejects a node whose requires aren't all purchased")
 	check.call(String(result.get("reason", "")) == "requires_not_met", "can_buy() reason for unmet requires is 'requires_not_met'")
@@ -191,24 +202,53 @@ func _test_can_buy_rejects_requires_not_met(check: Callable) -> void:
 func _test_can_buy_accepts_when_conditions_met(check: Callable) -> void:
 	var tree := MemoryTree.new()
 	var save := _fresh_save()
-	save["memory_points"] = 8
+	save["fragments"] = {"flesh": 6, "mind": 0, "vision": 0}  # body_1 costs exactly {flesh:6}
 	var result := tree.can_buy("body_1", save)
-	check.call(result.get("ok", false), "can_buy() accepts a requires-less node with sufficient points")
+	check.call(result.get("ok", false), "can_buy() accepts a requires-less node with exactly enough fragments")
+
+
+## body_3 costs {flesh:14, mind:3} — flesh alone being abundant must not
+## paper over a genuinely short mind balance.
+func _test_can_buy_rejects_when_only_one_of_two_systems_is_short(check: Callable) -> void:
+	var tree := MemoryTree.new()
+	var save := _fresh_save()
+	save["purchased"] = {"body_1": true, "body_2": true}
+	save["fragments"] = {"flesh": 999, "mind": 2, "vision": 0}  # mind short by 1
+	var result := tree.can_buy("body_3", save)
+	check.call(not result.get("ok", true), "can_buy() rejects body_3 when mind (2 < 3) is short, even though flesh is abundant")
+	check.call(String(result.get("reason", "")) == "insufficient_fragments", "the rejection reason is 'insufficient_fragments'")
 
 
 # ---------------------------------------------------------------------------
 # buy() call matrix
 # ---------------------------------------------------------------------------
 
-func _test_buy_success_deducts_points_and_marks_purchased(check: Callable) -> void:
+func _test_buy_success_deducts_fragments_and_marks_purchased(check: Callable) -> void:
 	var tree := MemoryTree.new()
 	var save := _fresh_save()
-	save["memory_points"] = 8
+	save["fragments"] = {"flesh": 6, "mind": 0, "vision": 0}
 
 	var result := tree.buy("body_1", save)
 	check.call(result.get("ok", false), "buy() succeeds when conditions are met")
-	check.call(int(save.get("memory_points", -1)) == 0, "buy() deducts the node's cost from memory_points")
+	check.call(int((save["fragments"] as Dictionary).get("flesh", -1)) == 0, "buy() deducts the node's flesh cost from fragments (6 - 6 == 0)")
 	check.call(bool((save.get("purchased", {}) as Dictionary).get("body_1", false)), "buy() marks the node purchased")
+
+
+## ★ mutation guard (brief acceptance criterion b): if buy() were changed to
+## deduct only the FIRST system in a multi-system cost, body_3's mind cost
+## (3) would silently never be charged. body_3 requires body_1/body_2, so
+## this seeds both as already purchased.
+func _test_buy_deducts_across_every_system_a_multi_system_cost_touches(check: Callable) -> void:
+	var tree := MemoryTree.new()
+	var save := _fresh_save()
+	save["purchased"] = {"body_1": true, "body_2": true}
+	save["fragments"] = {"flesh": 14, "mind": 3, "vision": 0}  # body_3 costs {flesh:14, mind:3}
+
+	var result := tree.buy("body_3", save)
+	check.call(result.get("ok", false), "buy() succeeds on body_3 with exactly enough flesh and mind")
+	var fragments: Dictionary = save["fragments"]
+	check.call(int(fragments.get("flesh", -1)) == 0, "buy() deducts body_3's flesh cost (14 - 14 == 0)")
+	check.call(int(fragments.get("mind", -1)) == 0, "buy() ALSO deducts body_3's mind cost (3 - 3 == 0) — not just the first system in its cost dict")
 
 
 ## ★ Removing the purchased[] duplicate check would let this buy a second
@@ -216,7 +256,7 @@ func _test_buy_success_deducts_points_and_marks_purchased(check: Callable) -> vo
 func _test_buy_duplicate_rejected_no_double_charge(check: Callable) -> void:
 	var tree := MemoryTree.new()
 	var save := _fresh_save()
-	save["memory_points"] = 8
+	save["fragments"] = {"flesh": 6, "mind": 0, "vision": 0}
 
 	var first := tree.buy("body_1", save)
 	check.call(first.get("ok", false), "first buy() of body_1 succeeds")
@@ -224,18 +264,74 @@ func _test_buy_duplicate_rejected_no_double_charge(check: Callable) -> void:
 	var second := tree.buy("body_1", save)
 	check.call(not second.get("ok", true), "second buy() of the same node is rejected")
 	check.call(String(second.get("reason", "")) == "already_purchased", "second buy() reason is 'already_purchased'")
-	check.call(int(save.get("memory_points", -1)) == 0, "the rejected duplicate buy() does not deduct memory_points again (still 0, not negative)")
+	check.call(int((save["fragments"] as Dictionary).get("flesh", -1)) == 0, "the rejected duplicate buy() does not deduct flesh again (still 0, not negative)")
 
 
 func _test_buy_failure_leaves_save_unchanged(check: Callable) -> void:
 	var tree := MemoryTree.new()
 	var save := _fresh_save()
-	save["memory_points"] = 100
+	save["fragments"] = {"flesh": 999, "mind": 999, "vision": 999}
 	var before := save.duplicate(true)
 
-	var result := tree.buy("body_2", save)
+	var result := tree.buy("body_2", save)  # requires body_1, not purchased
 	check.call(not result.get("ok", true), "buy() on a node with unmet requires is rejected")
 	check.call(save == before, "a rejected buy() leaves `save` byte-for-byte unchanged")
+
+
+## ★ mutation guard (brief acceptance criterion b, atomicity half): body_3
+## costs {flesh:14, mind:3} — mind is short by 1. A correct buy() must not
+## deduct the flesh portion either; every system stays untouched.
+func _test_buy_insufficient_fragments_deducts_nothing_from_any_system(check: Callable) -> void:
+	var tree := MemoryTree.new()
+	var save := _fresh_save()
+	save["purchased"] = {"body_1": true, "body_2": true}
+	save["fragments"] = {"flesh": 999, "mind": 2, "vision": 0}  # mind short by 1
+	var before := save.duplicate(true)
+
+	var result := tree.buy("body_3", save)
+	check.call(not result.get("ok", true), "buy() on an unaffordable multi-system node is rejected")
+	check.call(save == before, "a rejected buy() deducts NOTHING from any system, including the systems that WERE sufficient (flesh)")
+
+
+# ---------------------------------------------------------------------------
+# missing_for() — UI shortfall seam
+# ---------------------------------------------------------------------------
+
+func _test_missing_for_unknown_node_returns_empty(check: Callable) -> void:
+	var tree := MemoryTree.new()
+	var save := _fresh_save()
+	var missing := tree.missing_for("does_not_exist", save)
+	check.call(missing.is_empty(), "missing_for() on an unknown node id returns {} rather than erroring")
+
+
+func _test_missing_for_fully_affordable_returns_empty(check: Callable) -> void:
+	var tree := MemoryTree.new()
+	var save := _fresh_save()
+	save["fragments"] = {"flesh": 6, "mind": 0, "vision": 0}
+	var missing := tree.missing_for("body_1", save)
+	check.call(missing.is_empty(), "missing_for() on a fully affordable node (exact balance) returns {}")
+
+
+## body_3 costs {flesh:14, mind:3}; save has flesh:10 (short by 4), mind:5
+## (sufficient) — only flesh should appear in the shortfall.
+func _test_missing_for_reports_shortfall_only_for_short_systems(check: Callable) -> void:
+	var tree := MemoryTree.new()
+	var save := _fresh_save()
+	save["fragments"] = {"flesh": 10, "mind": 5, "vision": 0}
+	var missing := tree.missing_for("body_3", save)
+	check.call(int(missing.get("flesh", -1)) == 4, "missing_for() reports flesh short by 4 (14 - 10) (got %s)" % str(missing))
+	check.call(not missing.has("mind"), "missing_for() omits mind — save already has enough (5 >= 3) (got %s)" % str(missing))
+
+
+## body_3's cost dict has no 'vision' key at all — vision must never appear
+## in the shortfall regardless of how little (even 0) the save holds.
+func _test_missing_for_omits_systems_the_node_does_not_cost(check: Callable) -> void:
+	var tree := MemoryTree.new()
+	var save := _fresh_save()
+	save["fragments"] = {"flesh": 0, "mind": 0, "vision": 0}
+	var missing := tree.missing_for("body_3", save)
+	check.call(not missing.has("vision"), "missing_for() never reports a system the node's cost doesn't touch (body_3 has no 'vision' entry) (got %s)" % str(missing))
+	check.call(int(missing.get("flesh", -1)) == 14 and int(missing.get("mind", -1)) == 3, "missing_for() still reports the two systems body_3 DOES cost, in full, against a zero balance (got %s)" % str(missing))
 
 
 # ---------------------------------------------------------------------------
@@ -300,7 +396,7 @@ func _test_validate_rejects_requires_target_missing(check: Callable) -> void:
 		"id": "fixture_bad_requires",
 		"name_key": "skill_tree.body_1.name",
 		"desc_key": "skill_tree.body_1.desc",
-		"cost": 5,
+		"cost": {"flesh": 5},
 		"requires": ["does_not_exist"],
 		"effect": {"op": "max_hp", "value": 1},
 	}
@@ -323,7 +419,7 @@ func _test_validate_rejects_op_outside_whitelist(check: Callable) -> void:
 		"id": "fixture_bad_op",
 		"name_key": "skill_tree.body_1.name",
 		"desc_key": "skill_tree.body_1.desc",
-		"cost": 5,
+		"cost": {"flesh": 5},
 		"requires": [],
 		"effect": {"op": "bogus_op", "value": 1},
 	}
@@ -346,7 +442,7 @@ func _test_validate_rejects_cycle(check: Callable) -> void:
 		"id": "fixture_cycle_a",
 		"name_key": "skill_tree.body_1.name",
 		"desc_key": "skill_tree.body_1.desc",
-		"cost": 5,
+		"cost": {"flesh": 5},
 		"requires": ["fixture_cycle_b"],
 		"effect": {"op": "max_hp", "value": 1},
 	}
@@ -354,7 +450,7 @@ func _test_validate_rejects_cycle(check: Callable) -> void:
 		"id": "fixture_cycle_b",
 		"name_key": "skill_tree.body_1.name",
 		"desc_key": "skill_tree.body_1.desc",
-		"cost": 5,
+		"cost": {"flesh": 5},
 		"requires": ["fixture_cycle_a"],
 		"effect": {"op": "max_hp", "value": 1},
 	}
@@ -378,7 +474,7 @@ func _test_validate_rejects_cost_zero(check: Callable) -> void:
 		"id": "fixture_cost_zero",
 		"name_key": "skill_tree.body_1.name",
 		"desc_key": "skill_tree.body_1.desc",
-		"cost": 0,
+		"cost": {"flesh": 0},
 		"requires": [],
 		"effect": {"op": "max_hp", "value": 1},
 	}
@@ -387,9 +483,9 @@ func _test_validate_rejects_cost_zero(check: Callable) -> void:
 	var errors := tree.validate()
 	var found := false
 	for e in errors:
-		if String(e).find("cost must be an integer > 0") != -1:
+		if String(e).find("cost.flesh must be an integer > 0") != -1:
 			found = true
-	check.call(found, "validate() flags a node with cost == 0")
+	check.call(found, "validate() flags a node with cost.flesh == 0")
 
 	tree.reload()
 
@@ -401,7 +497,7 @@ func _test_validate_rejects_cost_negative(check: Callable) -> void:
 		"id": "fixture_cost_negative",
 		"name_key": "skill_tree.body_1.name",
 		"desc_key": "skill_tree.body_1.desc",
-		"cost": -5,
+		"cost": {"flesh": -5},
 		"requires": [],
 		"effect": {"op": "max_hp", "value": 1},
 	}
@@ -410,9 +506,57 @@ func _test_validate_rejects_cost_negative(check: Callable) -> void:
 	var errors := tree.validate()
 	var found := false
 	for e in errors:
-		if String(e).find("cost must be an integer > 0") != -1:
+		if String(e).find("cost.flesh must be an integer > 0") != -1:
 			found = true
-	check.call(found, "validate() flags a node with a negative cost")
+	check.call(found, "validate() flags a node with a negative cost.flesh")
+
+	tree.reload()
+
+
+## A cost of {} (no fragment system at all) is invalid — every node must
+## cost something.
+func _test_validate_rejects_cost_empty(check: Callable) -> void:
+	var tree := MemoryTree.new()
+	tree.validate()
+	tree._nodes["fixture_cost_empty"] = {
+		"id": "fixture_cost_empty",
+		"name_key": "skill_tree.body_1.name",
+		"desc_key": "skill_tree.body_1.desc",
+		"cost": {},
+		"requires": [],
+		"effect": {"op": "max_hp", "value": 1},
+	}
+	tree._node_order.append("fixture_cost_empty")
+
+	var errors := tree.validate()
+	var found := false
+	for e in errors:
+		if String(e).find("cost must specify at least one fragment system") != -1:
+			found = true
+	check.call(found, "validate() flags a node with an empty cost dictionary")
+
+	tree.reload()
+
+
+func _test_validate_rejects_cost_unknown_system(check: Callable) -> void:
+	var tree := MemoryTree.new()
+	tree.validate()
+	tree._nodes["fixture_cost_unknown_system"] = {
+		"id": "fixture_cost_unknown_system",
+		"name_key": "skill_tree.body_1.name",
+		"desc_key": "skill_tree.body_1.desc",
+		"cost": {"soul": 5},
+		"requires": [],
+		"effect": {"op": "max_hp", "value": 1},
+	}
+	tree._node_order.append("fixture_cost_unknown_system")
+
+	var errors := tree.validate()
+	var found := false
+	for e in errors:
+		if String(e).find("unknown fragment system 'soul'") != -1:
+			found = true
+	check.call(found, "validate() flags a cost keyed by an unrecognized fragment system")
 
 	tree.reload()
 
@@ -423,7 +567,7 @@ func _test_validate_rejects_missing_name_key(check: Callable) -> void:
 	tree._nodes["fixture_no_name_key"] = {
 		"id": "fixture_no_name_key",
 		"desc_key": "skill_tree.body_1.desc",
-		"cost": 5,
+		"cost": {"flesh": 5},
 		"requires": [],
 		"effect": {"op": "max_hp", "value": 1},
 	}
@@ -445,7 +589,7 @@ func _test_validate_rejects_missing_desc_key(check: Callable) -> void:
 	tree._nodes["fixture_no_desc_key"] = {
 		"id": "fixture_no_desc_key",
 		"name_key": "skill_tree.body_1.name",
-		"cost": 5,
+		"cost": {"flesh": 5},
 		"requires": [],
 		"effect": {"op": "max_hp", "value": 1},
 	}
@@ -470,8 +614,8 @@ func _test_validate_rejects_missing_desc_key(check: Callable) -> void:
 func _test_validate_rejects_duplicate_id(check: Callable) -> void:
 	var path := "user://test_skilltree_dup_%d.json" % Time.get_ticks_usec()
 	var content := JSON.stringify([
-		{"id": "dup", "name_key": "skill_tree.body_1.name", "desc_key": "skill_tree.body_1.desc", "cost": 5, "requires": [], "effect": {"op": "max_hp", "value": 1}},
-		{"id": "dup", "name_key": "skill_tree.body_1.name", "desc_key": "skill_tree.body_1.desc", "cost": 5, "requires": [], "effect": {"op": "max_hp", "value": 1}},
+		{"id": "dup", "name_key": "skill_tree.body_1.name", "desc_key": "skill_tree.body_1.desc", "cost": {"flesh": 5}, "requires": [], "effect": {"op": "max_hp", "value": 1}},
+		{"id": "dup", "name_key": "skill_tree.body_1.name", "desc_key": "skill_tree.body_1.desc", "cost": {"flesh": 5}, "requires": [], "effect": {"op": "max_hp", "value": 1}},
 	])
 	var f := FileAccess.open(path, FileAccess.WRITE)
 	f.store_string(content)
@@ -497,7 +641,7 @@ func _test_validate_rejects_infinite_value(check: Callable) -> void:
 		"id": "fixture_infinite_value",
 		"name_key": "skill_tree.body_1.name",
 		"desc_key": "skill_tree.body_1.desc",
-		"cost": 5,
+		"cost": {"flesh": 5},
 		"requires": [],
 		"effect": {"op": "max_hp", "value": 1.0 / 0.0},
 	}

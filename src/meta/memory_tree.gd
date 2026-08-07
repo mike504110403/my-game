@@ -1,20 +1,31 @@
 class_name MemoryTree
 extends RefCounted
 ## MemoryTree — the meta-progression skill tree players spend "memory
-## points" (residue carried across runs) on, loaded from skill_tree.json.
+## fragments" (the three-system flesh/mind/vision currency carried across
+## runs — ADR 0009, fragment economy) on, loaded from skill_tree.json.
 ##
 ## Node schema:
-##   {id, name_key, desc_key, cost:int>0, requires:[node_id], effect:{op, value:int}}
+##   {id, name_key, desc_key, cost:{flesh?:int>0, mind?:int>0, vision?:int>0},
+##    requires:[node_id], effect:{op, value:int}}
 ##   effect.op whitelist: max_hp / max_san / item_slot / foresight / insight_always
+##   cost is a dictionary keyed by fragment system — a system absent from
+##   the dictionary contributes 0 to that node's price (the "0 的系省略"
+##   convention from the brief); at least one system must be present with a
+##   positive integer value (an empty cost dictionary is invalid — every
+##   node must actually cost something).
 ##
 ## validate() checks: id uniqueness (duplicates dropped at load, same
 ## discipline as EventDB), every requires target exists, no cycle in the
-## requires graph, effect.op is in the whitelist, cost/value are integers
-## in range.
+## requires graph, effect.op is in the whitelist, cost is a non-empty
+## dictionary of known fragment systems to positive integers, effect.value
+## is an integer in range.
 ##
 ## Public API (the seam P2b's meta UI/settlement code will depend on):
 ##   can_buy(id, save) -> {ok, reason}
 ##   buy(id, save) -> {ok, reason}         (mutates `save` in place on success)
+##   missing_for(id, save) -> Dictionary   (per-system shortfall — {} if
+##                                          affordable/unknown node; UI seam
+##                                          for showing "還缺 X" style text)
 ##   aggregate_effects(save) -> Dictionary
 ##   validate_data() -> Array[String]        (schema + structural only; safe
 ##                                            against an exported build — see
@@ -35,6 +46,7 @@ extends RefCounted
 const DEFAULT_PATH := "res://data/skill_tree.json"
 
 const ALLOWED_OPS: Array[String] = ["max_hp", "max_san", "item_slot", "foresight", "insight_always"]
+const FRAGMENT_SYSTEMS: Array[String] = ["flesh", "mind", "vision"]
 
 var _path: String
 var _nodes: Dictionary = {}
@@ -60,7 +72,7 @@ func all_nodes() -> Array:
 
 
 ## Whether `id` can currently be bought against `save`'s state. Reasons:
-## "unknown_node" / "already_purchased" / "requires_not_met" / "insufficient_points".
+## "unknown_node" / "already_purchased" / "requires_not_met" / "insufficient_fragments".
 func can_buy(id: String, save: Dictionary) -> Dictionary:
 	_load()
 	if not _nodes.has(id):
@@ -76,25 +88,65 @@ func can_buy(id: String, save: Dictionary) -> Dictionary:
 		if not bool(purchased.get(String(req), false)):
 			return {"ok": false, "reason": "requires_not_met"}
 
-	var cost := int(node.get("cost", 0))
-	if int(save.get("memory_points", 0)) < cost:
-		return {"ok": false, "reason": "insufficient_points"}
+	if not missing_for(id, save).is_empty():
+		return {"ok": false, "reason": "insufficient_fragments"}
 
 	return {"ok": true, "reason": ""}
 
 
+## Per-system shortfall between `id`'s cost and `save`'s current fragments:
+## {system: shortfall} for every system `id`'s cost needs MORE of than
+## `save` currently holds (a system with enough — or more than enough —
+## fragments is simply omitted, same "0/absent is the non-event case"
+## convention the rest of this schema uses). Returns {} both when `id` is
+## fully affordable right now AND when `id` is unknown — this is a raw
+## "how much short, per system" calculator for the UI (e.g. showing "還缺
+## 血肉3"), independent of can_buy()'s other gates (already_purchased/
+## requires_not_met), which is why it does NOT itself check _nodes.has(id)
+## as an error case, just degrades to {} the same way an affordable node
+## would.
+func missing_for(id: String, save: Dictionary) -> Dictionary:
+	_load()
+	if not _nodes.has(id):
+		return {}
+	var node: Dictionary = _nodes[id]
+	var cost: Dictionary = node.get("cost", {})
+	var fragments: Dictionary = save.get("fragments", {})
+
+	var shortfall := {}
+	for system in FRAGMENT_SYSTEMS:
+		var need := int(cost.get(system, 0))
+		if need <= 0:
+			continue
+		var have := int(fragments.get(system, 0))
+		if have < need:
+			shortfall[system] = need - have
+	return shortfall
+
+
 ## Buys `id` against `save`. On success, mutates `save` in place (deducts
-## cost from memory_points, marks purchased[id] = true) and returns
-## {ok: true, reason: ""}. On failure, `save` is left untouched and the
-## can_buy() rejection reason is returned verbatim.
+## cost from fragments across every system the node's cost touches, marks
+## purchased[id] = true) and returns {ok: true, reason: ""}. On failure,
+## `save` is left untouched and the can_buy() rejection reason is returned
+## verbatim.
+##
+## Atomicity: the deduction happens on a DUPLICATE of save["fragments"],
+## assigned back onto `save` in one single Dictionary swap only after every
+## system's new balance is computed — so a node whose cost spans multiple
+## systems is either deducted across ALL of them, or (on a can_buy()
+## rejection, checked first) not touched at all. There is no code path that
+## can leave only some of a multi-system cost's systems deducted.
 func buy(id: String, save: Dictionary) -> Dictionary:
 	var check := can_buy(id, save)
 	if not check.get("ok", false):
 		return check
 
 	var node: Dictionary = _nodes[id]
-	var cost := int(node.get("cost", 0))
-	save["memory_points"] = int(save.get("memory_points", 0)) - cost
+	var cost: Dictionary = node.get("cost", {})
+	var fragments: Dictionary = (save.get("fragments", {}) as Dictionary).duplicate()
+	for system in cost.keys():
+		fragments[system] = int(fragments.get(system, 0)) - int(cost[system])
+	save["fragments"] = fragments
 
 	var purchased: Dictionary = save.get("purchased", {})
 	purchased[id] = true
@@ -163,9 +215,7 @@ func validate_data() -> Array:
 		if String(node.get("desc_key", "")) == "":
 			errors.append("%s: missing desc_key" % where)
 
-		var cost_v: Variant = node.get("cost", null)
-		if not JsonArrayLoader.is_int_value(cost_v) or int(cost_v) <= 0:
-			errors.append("%s: cost must be an integer > 0 (got %s)" % [where, str(cost_v)])
+		_validate_cost(errors, where, node.get("cost", null))
 
 		var requires: Variant = node.get("requires", null)
 		if not (requires is Array):
@@ -255,8 +305,11 @@ func _load() -> void:
 
 
 func _normalize_node_numbers(node: Dictionary) -> void:
-	if JsonArrayLoader.is_int_value(node.get("cost", null)):
-		node["cost"] = int(node["cost"])
+	var cost: Variant = node.get("cost", null)
+	if cost is Dictionary:
+		for system in (cost as Dictionary).keys():
+			if JsonArrayLoader.is_int_value((cost as Dictionary)[system]):
+				(cost as Dictionary)[system] = int((cost as Dictionary)[system])
 	var effect: Variant = node.get("effect", null)
 	if effect is Dictionary and (effect as Dictionary).has("value") and JsonArrayLoader.is_int_value((effect as Dictionary)["value"]):
 		(effect as Dictionary)["value"] = int((effect as Dictionary)["value"])
@@ -265,6 +318,27 @@ func _normalize_node_numbers(node: Dictionary) -> void:
 # ---------------------------------------------------------------------------
 # Internal: validation
 # ---------------------------------------------------------------------------
+
+## cost must be a dictionary keyed only by FRAGMENT_SYSTEMS, with at least
+## one entry, every present value a positive integer. An empty dictionary
+## ({}) is invalid — every node must cost SOMETHING — same reasoning the
+## old "cost must be an integer > 0" scalar check used to enforce.
+func _validate_cost(errors: Array, where: String, cost_v: Variant) -> void:
+	if not (cost_v is Dictionary):
+		errors.append("%s: cost must be a dictionary (got %s)" % [where, str(cost_v)])
+		return
+	var cost: Dictionary = cost_v
+	if cost.is_empty():
+		errors.append("%s: cost must specify at least one fragment system" % where)
+		return
+	for system in cost.keys():
+		if not (system is String) or not FRAGMENT_SYSTEMS.has(String(system)):
+			errors.append("%s: cost has unknown fragment system '%s' (allowed: %s)" % [where, str(system), str(FRAGMENT_SYSTEMS)])
+			continue
+		var value_v: Variant = cost[system]
+		if not JsonArrayLoader.is_int_value(value_v) or int(value_v) <= 0:
+			errors.append("%s: cost.%s must be an integer > 0 (got %s)" % [where, str(system), str(value_v)])
+
 
 func _validate_effect(errors: Array, where: String, effect: Variant) -> void:
 	if not (effect is Dictionary):
