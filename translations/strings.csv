@@ -80,7 +80,7 @@ ev_streets.choice_enter_chandlery,Enter the chandlery,進雜貨行
 ev_streets.choice_stop_passerby,Stop one of the walkers,攔住一個行人
 ev_streets.choice_follow_avoiders,Follow the ones avoiding you,跟著繞開你的人走
 ev_streets.choice_enter_tavern,Slip into the tavern before it closes,進打烊前的酒館
-ev_chandlery.text,"The shelves crowd the aisle down to a single body's width, and the smell of hemp rope, lamp oil and tar sits heavier than the fog. The chandler's smile is a rehearsed one — the mouth arrives first, and the eyes come half a step behind. Under the counter glass lies the ferry timetable, the paper gone yellow, the outbound column still crisp in its ink; the return column has been scored out by a fingernail, stroke after stroke, until the paper furred. The handprint on the glass above it is fresh.",貨架擠得只剩一個人側身的走道，麻繩、燈油和柏油的氣味壓過了霧。老闆娘的笑容練習過——嘴角先到位，眼睛慢半步才跟上。船班表壓在櫃檯玻璃下，紙已經泛黃，去程那欄的墨還清楚；回程那欄被人用指甲一道一道劃過，劃到紙起了毛。玻璃上她的手印是新的。
+ev_chandlery.text,"The shelves crowd the aisle down to a single body's width, and the smell of hemp rope, lamp oil and tar sits heavier than the fog. The chandler's smile is a rehearsed one — the mouth arrives first, and the eyes come half a step behind. Under the counter glass lies the ferry timetable, the paper gone yellow, the outbound column still crisp in its ink; the return column has been scored out by a fingernail, stroke after stroke, until the paper furred. The handprint on the glass above it is fresh.",貨架擠得只剩一個人側身的走道，麻繩、燈油和柏油的氣味壓過了霧。老闆娘的笑容練習過——嘴角先到位，眼睛慢半步才跟上。船班表壓在櫃檯玻璃下，紙已經泛黃，去程那欄的墨還清楚；回程那欄被人用指甲一道一道劃過，劃到紙起了毛。玻璃上的手印是新的。
 ev_chandlery.choice_buy_whiskey,Buy whiskey,買威士忌
 ev_chandlery.choice_buy_ticket,Buy a return ticket,買回程船票
 ev_chandlery.choice_ask_scored_column,Ask about the scored-out column,問被劃掉的船班
@@ -97,7 +97,7 @@ ev_crypt.text,"The stone stairs go down a dozen steps and the temperature drops 
 ev_crypt.choice_measure_centre,Measure the empty centre,量那個空位
 ev_crypt.choice_scrape_salt,Scrape up a handful of salt,刮一把鹽帶走
 ev_crypt.choice_back_out,Back out touching nothing,不碰任何東西退出去
-ev_graveyard.text,"The stones lean all one way, as though a long wind had been resting its hand on each shoulder. Salt has eaten the inscriptions down to their hollows; on some, only the last stroke of a name can still be read. There are no birds. The newest grave has no stone. The soil is days-fresh, heaped loose and not yet rained flat, and it gives underfoot. Half a woman's wristwatch shows through, face up, its second hand still going round. Not your sister's. It would hurt less if it were one you knew.",墓碑一塊塊往同一個方向傾，像被長年的風按著肩膀。碑上的字被鹽蝕得只剩凹痕，有些名字只認得出最後一劃。沒有鳥。最新的一座墳沒有碑，土是這幾天翻的，堆得鬆，雨還沒來得及把它拍實，踩上去會陷。土裡露出半只女式手錶，錶面朝上，秒針還在走。不是妹妹的。你認得的話會更好受一點。
+ev_graveyard.text,"The stones lean all one way, as though a long wind had been resting its hand on each shoulder. Salt has eaten the inscriptions down to their hollows; on some, only the last stroke of a name can still be read. There are no birds. The newest grave has no stone. The soil is days-fresh, heaped loose and not yet rained flat, and it gives underfoot. Half a woman's wristwatch shows through, face up, its second hand still going round — after days under the soil, it should not be. Not your sister's. It would hurt less if it were one you knew.",墓碑一塊塊往同一個方向傾，像被長年的風按著肩膀。碑上的字被鹽蝕得只剩凹痕，有些名字只認得出最後一劃。沒有鳥。最新的一座墳沒有碑，土是這幾天翻的，堆得鬆，雨還沒來得及把它拍實，踩上去會陷。土裡露出半只女式手錶，錶面朝上，秒針還在走——埋了這幾天，它不該還在走。不是妹妹的。你認得的話會更好受一點。
 ev_graveyard.choice_dig,Dig,挖
 ev_graveyard.choice_press_watch_back,Press the watch back under,把手錶按回土裡
 ev_graveyard.choice_say_prayer,Say a prayer over her,為她唸一段禱文
@@ -106,7 +106,7 @@ ev_tidal_stairs.choice_descend,Descend,沿階而下
 ev_tidal_stairs.choice_note_tide,Note the tide and leave,記下潮汐時間再走
 ev_tidal_stairs.choice_wait_for_flood,Wait on the stair for the flood,在階上等到漲潮
 ev_tidal_stairs.choice_follow_tideline_to_witch,Follow the tideline to the salt-crusted hut,沿退潮線找那間鹽殼歪屋
-ev_wreck.text,"A small fishing boat is wedged in the reef, canted on its side as though it had been forced in. Barnacles armour it thick, layer over layer, sealing even the portholes; run a hand along it and it opens your palm. Water moves in and out of the hull with a sound that keeps its own time, not the waves'. Three letters are left on the nameplate; the barnacles have eaten the rest. Your sister's letter mentioned this boat — she paid its owner to take her out.",一艘小漁船卡在礁縫裡，側著身，像被硬塞進去的。船身覆滿藤壺，厚得像鎧甲，一層壓一層，連舷窗都封死了；伸手摸過去，割手。船底有水進出的聲音，一下一下，不隨浪的節奏。船名牌只剩三個字母，其餘的被藤壺吃掉了。你妹妹的信裡提過這艘船——她說她付錢搭它出過海。
+ev_wreck.text,"A small fishing boat is wedged in the reef, canted on its side as though it had been forced in. Barnacles armour it thick, layer over layer, sealing even the portholes; run a hand along it and it opens your palm. Somewhere low in the hull, water moves in and out, muffled, hard to make out. Three letters are left on the nameplate; the barnacles have eaten the rest. Your sister's letter mentioned this boat — she paid its owner to take her out.",一艘小漁船卡在礁縫裡，側著身，像被硬塞進去的。船身覆滿藤壺，厚得像鎧甲，一層壓一層，連舷窗都封死了；伸手摸過去，割手。船底有水進出的聲音，悶悶的，聽不真切。船名牌只剩三個字母，其餘的被藤壺吃掉了。你妹妹的信裡提過這艘船——她說她付錢搭它出過海。
 ev_wreck.choice_pry_cabin,Pry open the cabin,撬開船艙
 ev_wreck.choice_copy_letters,Copy the letters,抄下殘存的字母
 ev_wreck.choice_hear_knocking,Hear the knocking under the tide,潮聲裡聽出敲擊的節奏
@@ -118,7 +118,7 @@ ev_witch.text,"She lives below the tideline, in a house the sea walks into twice
 ev_witch.choice_pay_price,Pay her price,付錢
 ev_witch.choice_haggle,Haggle,討價還價
 ev_witch.choice_leave_witch,Leave,離開
-ev_barkeep.text,"The chairs are up on the tables one by one, and a single lamp is still burning. The barman has been wiping the same patch of counter for a long while, his eyes on the door rather than on his hand. The air is flat beer and wet timber. One drunk is left before closing, holding his glass in both hands the way a man holds a stove. ""Don't sing in this town,"" he tells the bottom of his glass. ""However familiar the tune gets. The moment you sing along, they know you can hear it.""",椅子已經一張張倒扣上桌，只剩最後一盞燈沒熄。酒保擦著同一個位置擦了很久，眼睛看門，不看杯子。空氣裡是走了氣的酒和濕木頭的味道。打烊前的酒館只剩一個醉客，他兩手捧著杯子，像捧著暖爐。「別在鎮上唱歌，」他對著杯底說，「不管那旋律多耳熟。你一唱，它們就知道你聽得見了。」
+ev_barkeep.text,"The chairs are up on the tables one by one, and a single lamp is still burning. The barman is putting the glasses away one at a time, too slowly, as though waiting for something other than closing. The air is flat beer and wet timber. One drunk is left before closing, holding his glass in both hands the way a man holds a stove. ""Don't sing in this town,"" he tells the bottom of his glass. ""However familiar the tune gets. The moment you sing along, they know you can hear it.""",椅子已經一張張倒扣上桌，只剩最後一盞燈沒熄。酒保把杯子一只一只收走，收得很慢，像在等打烊以外的什麼。空氣裡是走了氣的酒和濕木頭的味道。打烊前的酒館只剩一個醉客，他兩手捧著杯子，像捧著暖爐。「別在鎮上唱歌，」他對著杯底說，「不管那旋律多耳熟。你一唱，它們就知道你聽得見了。」
 ev_barkeep.choice_buy_round,Another round for the story,請他續杯換故事
 ev_barkeep.choice_ask_about_sister,Ask about your sister,問他妹妹的事
 ev_barkeep.choice_leave_barkeep,Leave him to it,走人
@@ -135,7 +135,7 @@ ev_tide_trap.text,"The flood comes in faster than any table allows — it does n
 ev_tide_trap.choice_swim_for_shore,Swim for shore,游回岸邊
 ev_tide_trap.choice_follow_carvings,Follow the glowing carvings,順著發光的刻痕走
 ev_tide_trap.choice_hold_flood,Hold the flood with the salt charm,用鹽符逼退潮水
-ev_mob.text,"You push the chandlery door open and they are already outside — a dozen of them formed into a half-circle, unhurried and uncrowded, as though the positions had been rehearsed. No one blocks your way, but whichever way you lean, the half-circle turns with you. Every face wears the same smile at the same angle, the corners lifted to the same height; their hands hang at their sides, empty. The fog moves through the gaps between them. ""Traveller,"" the chandler speaks for all of them, ""big tide tonight. Best turn in early.""",你推開雜貨行的門，他們已經在外面了——十幾個人圍成半圓，圍得不急不擠，像排練過站位。沒有人擋住你的路，但你往哪邊走，半圓就跟著轉哪邊。每一張臉都帶著同一個角度的微笑，連嘴角揚起的高度都一樣；他們的手全垂在身側，空著。霧從他們之間穿過去。「外地人，」老闆娘替所有人開口，「大潮之夜，早點休息。」
+ev_mob.text,"You push the chandlery door open and they are already outside — a dozen of them formed into a half-circle, unhurried and uncrowded, as though the positions had been rehearsed. No one has stepped into your path — not yet — but whichever way you lean, the half-circle turns with you. Every face wears the same smile at the same angle, the corners lifted to the same height; their hands hang at their sides, empty, the way a hand hangs just before it rises. The fog moves through the gaps between them. ""Traveller,"" the chandler speaks for all of them, ""big tide tonight. Best turn in early.""",你推開雜貨行的門，他們已經在外面了——十幾個人圍成半圓，圍得不急不擠，像排練過站位。還沒有人踏進你要走的路線，但你往哪邊走，半圓就跟著轉哪邊。每一張臉都帶著同一個角度的微笑，連嘴角揚起的高度都一樣；他們的手全垂在身側，空著，垂得像隨時要抬起來。霧從他們之間穿過去。「外地人，」老闆娘替所有人開口，「大潮之夜，早點休息。」
 ev_mob.choice_smile_and_agree,Smile and agree,賠笑答應
 ev_mob.choice_shove_through,Shove through,推開他們
 ev_mob.choice_step_into_formation,"Step into their formation, smiling",微笑著站到他們的隊形裡
