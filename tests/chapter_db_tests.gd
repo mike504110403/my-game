@@ -33,6 +33,7 @@ func run(check: Callable) -> void:
 	_test_validate_rejects_paragraph_fake_event_id(check)
 	_test_validate_rejects_paragraph_missing_text_key(check)
 	_test_validate_rejects_art_missing_file(check)
+	_test_validate_data_passes_with_real_art_file(check)
 	_test_validate_translations_flags_missing_key(check)
 	_test_get_chapter_returns_independent_copy(check)
 	_test_all_chapters_composition(check)
@@ -252,6 +253,21 @@ func _test_validate_rejects_art_missing_file(check: Callable) -> void:
 	_cleanup(path)
 
 
+## Positive counterpart to _test_validate_rejects_art_missing_file: a
+## fixture chapter naming a real file that actually exists under
+## assets/art/events/ (ev_dock.png, one of EventDB's real event art assets)
+## must NOT be flagged — the success path had zero coverage before this.
+func _test_validate_data_passes_with_real_art_file(check: Callable) -> void:
+	var path := _make_path("real_art")
+	var chapter := _legal_chapter()
+	chapter["art"] = "ev_dock"
+	_write_chapters(path, [chapter])
+	var db := ChapterDB.new(path)
+	var errors := db.validate_data(KNOWN_EVENT_IDS, KNOWN_ENDING_IDS)
+	check.call(errors.is_empty(), "validate_data() reports no errors when art names a file that really exists under assets/art/events/ (got: %s)" % str(errors))
+	_cleanup(path)
+
+
 ## Bad-data type 4/4 required by the brief: a "dead key" — a text_key with
 ## no row in translations/strings.csv. Mutation guard: if validate()/
 ## validate_translations() ever stops checking text_key existence, this
@@ -294,13 +310,18 @@ func _test_all_chapters_composition(check: Callable) -> void:
 	_cleanup(path)
 
 
+## Mutation guard: if reload() ever stops actually re-reading the file (e.g.
+## an early-return no-op), this stays red — the fixture file is overwritten
+## with a second chapter BETWEEN the two assertions, so a passing second
+## assertion is only possible if reload() genuinely re-read disk.
 func _test_reload_smoke(check: Callable) -> void:
 	var path := _make_path("reload")
 	_write_chapters(path, [_legal_chapter()])
 	var db := ChapterDB.new(path)
 	check.call(db.all_chapters().size() == 1, "reload smoke setup: 1 chapter loaded")
+	_write_chapters(path, [_legal_chapter("ch_fx_1"), _legal_chapter("ch_fx_2")])
 	db.reload()
-	check.call(db.all_chapters().size() == 1, "reload() re-reads from disk without error (still 1 chapter)")
+	check.call(db.all_chapters().size() == 2, "reload() re-reads from disk (fixture file was overwritten with 2 chapters between assertions, now sees 2)")
 	_cleanup(path)
 
 
@@ -327,7 +348,7 @@ func _test_real_chapters_json_passes_validate(check: Callable) -> void:
 		for e in errors:
 			print("  ChapterDB.validate() error: %s" % e)
 	check.call(errors.is_empty(), "the real data/chapters.json validates cleanly (schema + id-existence + translations)")
-	check.call(db.all_chapters().size() == 2, "the real data/chapters.json defines exactly the 2 placeholder chapters this wave ships (got %d)" % db.all_chapters().size())
+	check.call(db.all_chapters().size() >= 2, "the real data/chapters.json defines at least the 2 placeholder chapters this wave ships (got %d) -- 本波出貨 2 章，加新章屬預期，不是回歸" % db.all_chapters().size())
 
 
 # ---------------------------------------------------------------------------

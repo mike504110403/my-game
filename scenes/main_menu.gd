@@ -7,7 +7,7 @@ extends Control
 ## equipped heirlooms) into setup_run()'s config — see _build_run_config()'s
 ## own doc comment for the exact formula.
 ##
-## P2b three-way start gate (debt #3; main's decision after an initial brief
+## P2b four-way start gate (debt #3; main's decision after an initial brief
 ## discrepancy — see docs/adr or the P2b completion report for the full
 ## exchange): gates on EventDB.validate_data() + MemoryTree.validate_data()
 ## + HeirloomVault.validate_data() — validate_data() SPECIFICALLY on all
@@ -37,7 +37,7 @@ static var _test_save_path := ""
 ## Test-only path injection for MemoryTree/HeirloomVault's own data files
 ## (skill_tree.json / heirlooms.json) — lets a test point THIS scene's
 ## internal MemoryTree/HeirloomVault instances at a scratch fixture file, to
-## black-box-test the three-way gate blocking Start on bad meta data the
+## black-box-test the four-way gate blocking Start on bad meta data the
 ## same way scene_smoke_tests.gd's T1 tests already do for EventDB (which
 ## can fixture-inject directly into the live EventDB autoload singleton;
 ## MemoryTree/HeirloomVault aren't autoloads, so this is the equivalent

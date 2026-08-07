@@ -25,6 +25,7 @@ var _path_counter := 0
 func run(check: Callable) -> void:
 	_test_chronicle_lists_unlocked_and_locked_chapters(check)
 	_test_selecting_unlocked_chapter_populates_reading_pane(check)
+	_test_selecting_chapter_with_real_art_shows_it(check)
 	_test_back_button_returns_to_meta(check)
 	_test_full_chain_run_settle_meta_chronicle_open_chapter(check)
 
@@ -149,6 +150,35 @@ func _test_selecting_unlocked_chapter_populates_reading_pane(check: Callable) ->
 		check.call(label.text == tr("chronicle.ch_01.p1"), "chronicle select: choosing an unlocked chapter renders its paragraph text (got '%s')" % label.text)
 		var art: TextureRect = instance.get_node("Layout/ContentRow/ReadingScroll/ReadingColumn/ChapterArt")
 		check.call(not art.visible, "chronicle select: a chapter with art:\"\" keeps the ChapterArt TextureRect hidden")
+
+	_free(instance)
+	Chronicle._test_chapters_path = ""
+	Chronicle._test_save_path = ""
+	_cleanup(chapters_path)
+	_cleanup(save_path)
+
+
+## Positive counterpart to _test_selecting_unlocked_chapter_populates_reading_pane's
+## art:"" (hidden) case: a chapter naming a real art file (ev_dock.png,
+## reused from EventDB's real event art) must show the ChapterArt
+## TextureRect with a real, non-null texture loaded.
+func _test_selecting_chapter_with_real_art_shows_it(check: Callable) -> void:
+	var chapters_path := _make_path("chapters_art")
+	_write_json(chapters_path, [
+		{"id": "ch_a", "title_key": "chronicle.ch_01.title", "art": "ev_dock", "unlock": {"type": "events_any", "ids": ["ev_seen"]}, "paragraphs": [{"event_id": "ev_seen", "text_key": "chronicle.ch_01.p1"}]},
+	])
+	var save_path := _make_path("save_art")
+	_write_json(save_path, _legal_save(["ev_seen"], []))
+
+	Chronicle._test_chapters_path = chapters_path
+	Chronicle._test_save_path = save_path
+	var instance := _instantiate(check, "res://scenes/chronicle.tscn", "chronicle art select")
+
+	if instance != null:
+		instance.call("_on_chapter_selected", "ch_a")
+		var art: TextureRect = instance.get_node("Layout/ContentRow/ReadingScroll/ReadingColumn/ChapterArt")
+		check.call(art.visible, "chronicle select: a chapter with a real art file shows the ChapterArt TextureRect")
+		check.call(art.texture != null, "chronicle select: a chapter with a real art file loads a non-null texture")
 
 	_free(instance)
 	Chronicle._test_chapters_path = ""
