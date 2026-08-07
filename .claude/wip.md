@@ -1,39 +1,39 @@
 # WIP — Sanity Toll
-更新：2026-08-07 收斂點 #7（UI 改版波全收合入 dev，demo v2 已交付；下一波：編年史）
+更新：2026-08-07 收斂點 #8（編年史波全收合入 dev；輪迴波 1 開工中）
 
 ## 任務背景與目標
 
-P3《霧港》驗證後的體驗強化循環。UI 改版波（事件卡置中 + 文本擴寫）已完整合入 dev 並重打 demo。已定案待做：編年史（ADR 0007）、輪迴合成制改版（ADR 0008，丙案拆兩波）。
+體驗強化循環。已收：UI 改版波、編年史波（ADR 0007）。進行中：輪迴合成制波 1（碎片技能樹，ADR 0008/0009）。
 
 ## 已完成
 
-- **dev HEAD `2a1fd4d`**（領先 origin/dev 52 commits，**推前問 Mike**）：UI 改版波整包——羊皮紙事件卡置中、插圖 320px、背景壓暗、Noto Serif TC theme、資源變動文本提示（clamp 實值 + item.<id>.name i18n + 正向/反向雙邊守衛）、25 事件 + 3 結局雙語擴寫（含 review 修正 5 處 + ev_mob MAJOR）。全套測試 dev 綠（663 PASS 量級）。兩輪 review + 複審全過（複審 3 minor：正向守衛已補 4247a0b、whisper_shard 進 backlog、style nit 略）。
-- demo v2：build/mac/sanity-toll.zip（201MB，codesign 過；build/mac/ 內有 Mike 昨天解壓的舊 .app，新版要重解壓 zip）。
-- worktree / wt / feature 分支全清理，無 agent 在跑。
+- **dev HEAD `18dc1fa`**（領先 origin/dev 74 commits，**推前問 Mike**）：編年史整包——ChapterDB 四路閘門、visited_events/achieved_endings 解鎖追蹤（舊檔相容）、手記閱讀場景 + meta 入口、7 章回憶體手記正文（S1 改寫輪 + 複審修正 + 複驗 PASS）、ev_dawn_ferry 條件中立（CSV+劇本）、ADR 0007/0008/0009。全套 765 PASS（**主 checkout 跑套件前必先 --import，否則假陰性**）。
+- demo v2 已交付（build/mac/sanity-toll.zip，Mike 手感回饋未回）。
 
 ## 收斂時進行中的工人
 
-無。
+（開工中，見下一步）
 
 ## 決策
 
-- 已解：ADR 0007 編年史預寫章節；ADR 0008 輪迴合成制丙案（碎片技能樹 + 傳承合成、imgen 圖示、配方隱藏線索入故事）；ev_dawn_ferry 主文條件中立（折進編年史文案 brief）；ferry_ticket 定名「回程船票／Return Ticket」；text-expand 判斷題裁定保留 6 條（電車/驗屍者/酒保在場/秒針已標記/發狂線時刻/教堂鐘）。
-- 尚未明朗：選項按鈕寬度（置中縮排 vs 同文字欄寬，Mike 看 demo v2 再定）；碎片經濟數值與傳承合成配方 × 線索埋點對應表（輪迴波動工前先探路）。
+- 已解：ADR 0009 碎片經濟五項全定（掉落公式/成本組合/遷移/三配方/線索埋點，Mike「照進」）；S1 回憶體裁定、現在式反思句認可、「那份紀錄我後來讀過」認領。
+- 尚未明朗：波 2 配方效果數值；選項按鈕寬度（Mike 看 demo 再定）。
 
 ## 下一步（依序）
 
-1. **Mike 玩 demo v2**：驗事件卡新排版 + 擴寫文案 + 資源提示（順便看按鈕寬度要不要改）。
-2. **編年史波**（不必等 1）：engine 工人（data/chapters.json：段落綁事件 id、解鎖=到過事件/達成結局；SaveStore 加已訪事件集合，舊檔相容；閱讀場景套 game_theme + meta 入口鈕）→ 完了接 opus 文案工人（4~6 章雙語 + ev_dawn_ferry 主文條件中立修正 + 劇本檔同步）。兩工人同檔有序不平行。走 /feature-flow 開 feature/chronicle。
-3. 輪迴改版波 1（碎片技能樹）/波 2（傳承合成）：動工前先探路（碎片掉落公式、配方表、線索埋點），解完才拆任務。
+1. **輪迴波 1**（feature/meta-synthesis）：先派 econ 工人（skill_tree.json cost 改碎片組合、結算掉落、SaveStore fragments 遷移——sonnet，reviewer 用 opus）+ icons 工人（imgen 墨線風 12 節點 + 3 碎片圖示——haiku）平行；econ 合回 feature 後再派 tree-UI 工人（樹狀圖像化 meta 場景——sonnet，靠 econ 定的 API）。brief 要點見 ADR 0009。
+2. 波 1 全收 → 打 demo v3（含編年史 + 新輪迴畫面）給 Mike。
+3. 波 2 傳承合成 + 殘頁線索（配方 × 殘頁 × 洞見選項對應表在該波 brief 定稿）。
 
 ## 流程備忘（給接手的大腦）
 
-- git 一律 `git -C <絕對路徑>`（cd 殘留釀過兩次事故）；TaskList 看不到 mailbox 工人，TaskStop 用名字；主 checkout 落檔用 Bash heredoc（背景 Write 守衛）。
-- 新 worktree 首次 --import；.translation 二進位合併必衝突，解法=合併後 CSV 重生再 git add；驗收親跑 + 抽工人沒做的變異；FAIL 走 stderr 要 2>&1。
-- demo 打包流程：git apply .claude/mac-demo-preset.patch → --export-pack → 中立目錄 export_smoke → --export-release → git apply -R。
-- 派子代理帶「SendMessage 回 main（帶 summary），idle 不算回報」句式。
-- 低優先 backlog：**item.<id>.name 註冊清單改由 data/ 自動推導（複審建議，whisper_shard 是第六個 run 道具 id 未註冊）**；event_db.gd:42 死引用；M2/N6；N4；N7/N8；imgen 三洞；capture_screens.gd 不存在（要不要補作待 Mike）。
+- git 一律 `git -C`；**gate 步驟不鏈複合指令**（測試紅了 && 擋不住，exit 0）；主 checkout 收新內容先 --import。
+- TaskList 看不到 mailbox 工人（TaskStop 用名字）；主 checkout 落檔用 Bash heredoc；派子代理帶「SendMessage 回 main（帶 summary），idle 不算回報」。
+- .translation 二進位合併必衝突：合併後 CSV 重生再 add。
+- demo 打包：apply mac-demo-preset.patch → export-pack → 中立目錄 export_smoke → export-release → apply -R。
+- 六列 chronicle zh 卡 120 上限（ch_03.p4/ch_05.p3/ch_06.p2/ch_07.p1-p3），增補須同列等量削減。
+- 低優先 backlog：en key rack/board 分家（可選）；item.name 註冊自動推導（whisper_shard）；N3 段落 event_id 語意鬆散（軌跡拼裝波重審）；art helper 三處複製；event_db.gd:42 死引用；M2/N6/N4/N7/N8；imgen 三洞。
 
 ## 時程
 
-Mike 驗 demo v2 → 編年史波 → 輪迴波 1/2（含 P4 平衡）→ Coming Soon ≥2 週 → 發售目標 10 月初。
+輪迴波 1 → demo v3 → 波 2 → P4 擴規模平衡 → Coming Soon ≥2 週 → 發售目標 10 月初。
