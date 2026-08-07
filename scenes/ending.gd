@@ -96,7 +96,7 @@ func _settle_once(state: EventState, ending_id: String) -> String:
 
 	var store := SaveStore.new() if _test_save_path == "" else SaveStore.new(_test_save_path)
 	var save := store.load()
-	var result: Dictionary = RunSettlement.settle(state.encounter_count(), ending_id, save)
+	var result: Dictionary = RunSettlement.settle(state.encounter_count(), ending_id, save, state.visited_events())
 	if not store.save(save):
 		push_error("Ending: SaveStore.save() failed after settling this run — not marking it settled, so it can be retried")
 		return tr("ui.ending.save_failed")
