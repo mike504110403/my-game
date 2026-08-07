@@ -26,6 +26,7 @@ extends Control
 ## NEXT choice overwrites it (or clears it, if that choice had no delta).
 ## _format_feedback() is a pure function (Dictionary in, String out) so
 ## tests can drive it directly without touching the scene tree.
+
 const EventState := preload("res://src/events/event_state.gd")
 
 const BACKGROUND_PATH := "res://assets/art/bg/menu.png"
@@ -91,7 +92,7 @@ func _refresh() -> void:
 
 	var feedback_text := _format_feedback(_last_applied)
 	_feedback_label.visible = feedback_text != ""
-	_feedback_label.text = feedback_text
+	_feedback_label.text = "[center]%s[/center]" % feedback_text if feedback_text != "" else ""
 
 	_load_art(String(event.get("art", "")))
 	_text_label.text = tr(String(event.get("text_key", "")))
@@ -158,13 +159,26 @@ func _rebuild_choices(choices: Array) -> void:
 		_choices_container.add_child(row)
 
 
+## Snapshots held items BEFORE choose() so an add_item effect for an item the
+## player already carries can be told apart from a genuinely new pickup —
+## EventState.choose()'s "applied" dict always reports added_item on an
+## add_item effect (see EventState._apply_effects()'s design note), even
+## when the item was already in the player's satchel, so a "Taken: X"
+## feedback segment would otherwise show up for something that changed
+## nothing.
 func _on_choice_pressed(index: int) -> void:
 	SFX.play("click")
+	var items_before: Array[String] = _state.items()
 	var result: Dictionary = _state.choose(index)
 	if not result.get("ok", false):
 		push_error("EventState.choose(%d) failed: %s" % [index, str(result.get("reason", ""))])
 		return
-	_last_applied = result.get("applied", {})
+	var applied: Dictionary = result.get("applied", {})
+	var added_item := String(applied.get("added_item", ""))
+	if added_item != "" and items_before.has(added_item):
+		applied = applied.duplicate()
+		applied["added_item"] = ""
+	_last_applied = applied
 	_play_result_sfx(_last_applied)
 	_refresh()
 
@@ -199,11 +213,11 @@ func _format_peek_summary(summary: Dictionary) -> String:
 
 	var add_item := String(summary.get("add_item", ""))
 	if add_item != "":
-		lines.append(tr("ui.event.peek_item_gain") % add_item)
+		lines.append(tr("ui.event.peek_item_gain") % tr("item.%s.name" % add_item))
 
 	var remove_item := String(summary.get("remove_item", ""))
 	if remove_item != "":
-		lines.append(tr("ui.event.peek_item_loss") % remove_item)
+		lines.append(tr("ui.event.peek_item_loss") % tr("item.%s.name" % remove_item))
 
 	if bool(summary.get("sets_flag", false)):
 		lines.append(tr("ui.event.peek_flag"))
@@ -248,11 +262,11 @@ func _format_feedback(applied: Dictionary) -> String:
 
 	var added_item := String(applied.get("added_item", ""))
 	if added_item != "":
-		segments.append(tr("ui.event.feedback.item_gained") % added_item)
+		segments.append(tr("ui.event.feedback.item_gained") % tr("item.%s.name" % added_item))
 
 	var removed_item := String(applied.get("removed_item", ""))
 	if removed_item != "":
-		segments.append(_loss(tr("ui.event.feedback.item_lost") % removed_item))
+		segments.append(_loss(tr("ui.event.feedback.item_lost") % tr("item.%s.name" % removed_item)))
 
 	return " · ".join(segments)
 

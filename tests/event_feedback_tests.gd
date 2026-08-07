@@ -22,11 +22,15 @@ func run(check: Callable) -> void:
 	_test_format_feedback_hp_and_san_together(check)
 	_test_format_feedback_empty_applied(check)
 	_test_format_feedback_loss_wrapped_in_red(check)
+	_test_format_feedback_item_segments_use_translated_names(check)
+	_test_peek_summary_item_lines_use_translated_names(check)
 
 	_test_clamp_fact_san_delta_reported_not_declared(check)
 
 	_test_ui_feedback_visible_and_nonempty_after_choose(check)
 	_test_ui_feedback_hidden_on_first_event(check)
+	_test_ui_no_item_feedback_when_item_already_held(check)
+	_test_ui_feedback_hidden_after_noop_following_a_delta_choice(check)
 
 	_db().reload()
 
@@ -35,9 +39,12 @@ func _db() -> Node:
 	return Engine.get_main_loop().root.get_node_or_null("EventDB")
 
 
-## ev_fx_fb_start: two ungated choices — 'san_hit' declares a big san loss
+## ev_fx_fb_start: three ungated choices — 'san_hit' declares a big san loss
 ## (-7) for the clamp-fact test, 'noop' declares no resource effect at all
-## for the "first event / no-op choice hides the label" tests.
+## for the "first event / no-op choice hides the label" tests, and
+## 'add_brass_key' declares add_item:brass_key for the F3 already-held-item
+## suppression test (real item id, since F1's item.<id>.name translation
+## lookup needs a registered key to resolve through).
 func _install_fixtures(db) -> void:
 	db._events["ev_fx_fb_start"] = {
 		"id": "ev_fx_fb_start",
@@ -45,6 +52,7 @@ func _install_fixtures(db) -> void:
 		"choices": [
 			{"id": "san_hit", "text_key": "fx.choice.text", "effects": {"san": -7, "goto": "ev_fx_fb_start"}},
 			{"id": "noop", "text_key": "fx.choice.text", "effects": {"goto": "ev_fx_fb_start"}},
+			{"id": "add_brass_key", "text_key": "fx.choice.text", "effects": {"add_item": "brass_key", "goto": "ev_fx_fb_start"}},
 		],
 	}
 	db._event_order.append("ev_fx_fb_start")
@@ -87,7 +95,15 @@ func _test_format_feedback_san_only(check: Callable) -> void:
 
 	var text: String = instance.call("_format_feedback", {"hp_delta": 0, "san_delta": -7, "added_item": "", "removed_item": ""})
 	check.call(text.find("7") != -1, "feedback: san-only applied includes the san magnitude (7)")
-	check.call(text.find("HP") == -1 and text.find("hp") == -1, "feedback: san-only applied has no hp segment (no 'HP'/'hp' marker)")
+	# locale-independent (the old "HP"/"hp" substring check was vacuously true
+	# under zh_TW, whose feedback strings never contain the Latin letters
+	# "HP"/"hp" in the first place — see F2 review finding): a san-only
+	# applied dict must assemble to exactly one " · "-joined segment, and
+	# that segment must carry no item text either.
+	check.call(text.split(" · ").size() == 1, "feedback: san-only applied assembles to exactly one segment (no hp segment tagging along)")
+	var item_gained_marker := tr("ui.event.feedback.item_gained").replace("%s", "")
+	var item_lost_marker := tr("ui.event.feedback.item_lost").replace("%s", "")
+	check.call(text.find(item_gained_marker) == -1 and text.find(item_lost_marker) == -1, "feedback: san-only applied has no item segment (item_gained/item_lost templates absent, checked locale-independently)")
 
 	_free(instance)
 
@@ -125,6 +141,45 @@ func _test_format_feedback_loss_wrapped_in_red(check: Callable) -> void:
 	var gain_text: String = instance.call("_format_feedback", {"hp_delta": 4, "san_delta": 0, "added_item": "", "removed_item": ""})
 	check.call(loss_text.find("[color=") != -1, "feedback: a loss segment is wrapped in a BBCode [color=...] tag (blood-red accent)")
 	check.call(gain_text.find("[color=") == -1, "feedback: a gain segment stays in the default theme color (no [color=...] wrap)")
+
+	_free(instance)
+
+
+## F1: item_gained/item_lost segments must show the item's translated
+## display name (item.<id>.name), never the raw item id — locale-
+## independent because it compares against tr() itself, resolved through
+## whatever locale the test runtime is actually using, rather than a
+## hardcoded English/Chinese string.
+func _test_format_feedback_item_segments_use_translated_names(check: Callable) -> void:
+	var state := _new_state({"entry_event": "ev_fx_fb_start"})
+	var instance := _instantiate_event(state)
+
+	var gained_text: String = instance.call("_format_feedback", {"hp_delta": 0, "san_delta": 0, "added_item": "brass_key", "removed_item": ""})
+	check.call(gained_text.find(tr("item.brass_key.name")) != -1, "F1: item_gained segment shows the translated name for item.brass_key.name")
+	check.call(gained_text.find("brass_key") == -1, "F1: item_gained segment does not leak the raw item id 'brass_key'")
+
+	var lost_text: String = instance.call("_format_feedback", {"hp_delta": 0, "san_delta": 0, "added_item": "", "removed_item": "whiskey"})
+	check.call(lost_text.find(tr("item.whiskey.name")) != -1, "F1: item_lost segment shows the translated name for item.whiskey.name")
+	check.call(lost_text.find("whiskey") == -1, "F1: item_lost segment does not leak the raw item id 'whiskey'")
+
+	_free(instance)
+
+
+## F1: the peek summary's item-gain/item-loss lines must likewise show the
+## translated item name, not the raw id — same locale-independent shape as
+## the feedback-segment test above, exercising _format_peek_summary()
+## instead of _format_feedback().
+func _test_peek_summary_item_lines_use_translated_names(check: Callable) -> void:
+	var state := _new_state({"entry_event": "ev_fx_fb_start"})
+	var instance := _instantiate_event(state)
+
+	var gain_text: String = instance.call("_format_peek_summary", {"add_item": "diary", "transition_type": "goto"})
+	check.call(gain_text.find(tr("item.diary.name")) != -1, "F1: peek summary item-gain line shows the translated name for item.diary.name")
+	check.call(gain_text.find("diary") == -1, "F1: peek summary item-gain line does not leak the raw item id 'diary'")
+
+	var loss_text: String = instance.call("_format_peek_summary", {"remove_item": "salt_charm", "transition_type": "goto"})
+	check.call(loss_text.find(tr("item.salt_charm.name")) != -1, "F1: peek summary item-loss line shows the translated name for item.salt_charm.name")
+	check.call(loss_text.find("salt_charm") == -1, "F1: peek summary item-loss line does not leak the raw item id 'salt_charm'")
 
 	_free(instance)
 
@@ -178,5 +233,48 @@ func _test_ui_feedback_hidden_on_first_event(check: Callable) -> void:
 
 	var feedback_label: RichTextLabel = instance.get_node("Card/Layout/FeedbackLabel")
 	check.call(not feedback_label.visible, "UI feedback: label is not visible on the run's first event")
+
+	_free(instance)
+
+
+## F3 (real EventState seam, not mocked): the player already holds
+## brass_key going into the choice, then picks 'add_brass_key' (declares
+## add_item:brass_key). EventState.choose()'s applied dict always reports
+## added_item on an add_item effect regardless of whether the item was
+## already held (see EventState._apply_effects()) — event.gd's
+## _on_choice_pressed() must snapshot items() before choose() and suppress
+## the already-held add_item from what reaches the feedback label.
+func _test_ui_no_item_feedback_when_item_already_held(check: Callable) -> void:
+	var state := _new_state({"entry_event": "ev_fx_fb_start", "start_items": ["brass_key"]})
+	var instance := _instantiate_event(state)
+
+	instance.call("_on_choice_pressed", 2)  # 'add_brass_key': item already held
+
+	var feedback_label: RichTextLabel = instance.get_node("Card/Layout/FeedbackLabel")
+	check.call(not feedback_label.visible, "F3: no visible feedback when add_item targets an item the player already holds")
+	check.call(String(feedback_label.text) == "", "F3: feedback label text stays empty when add_item targets an already-held item")
+
+	var last_applied: Dictionary = instance.get("_last_applied")
+	check.call(String(last_applied.get("added_item", "")) == "", "F3: _last_applied's added_item is suppressed (not just hidden) when the item was already held")
+
+	_free(instance)
+
+
+## F6: class doc (event.gd:24-26) claims the feedback label clears once the
+## NEXT choice has no delta of its own. Drives a delta choice ('san_hit') to
+## make the label visible, then the fixture's never-exercised 'noop' choice
+## (index 1) — the label must return to hidden, not keep showing the prior
+## choice's feedback.
+func _test_ui_feedback_hidden_after_noop_following_a_delta_choice(check: Callable) -> void:
+	var state := _new_state({"entry_event": "ev_fx_fb_start"})
+	var instance := _instantiate_event(state)
+
+	instance.call("_on_choice_pressed", 0)  # 'san_hit': real san delta
+	var feedback_label: RichTextLabel = instance.get_node("Card/Layout/FeedbackLabel")
+	check.call(feedback_label.visible, "F6 setup: label is visible after the delta choice")
+
+	instance.call("_on_choice_pressed", 1)  # 'noop': no delta at all
+	check.call(not feedback_label.visible, "F6: label returns to hidden after a subsequent no-op choice")
+	check.call(String(feedback_label.text) == "", "F6: feedback label text is cleared (empty), not just hidden, after the no-op choice")
 
 	_free(instance)
