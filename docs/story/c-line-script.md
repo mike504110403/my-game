@@ -178,8 +178,8 @@ en: What the priest raises is not a knife. It is a mirror. Your sister regards h
 
 ### 21. ev_dawn_ferry（晨霧渡輪・主幹收束）
 art: 清晨碼頭，渡輪靠岸，霧比來時薄一線
-zh: 天亮了，霧薄了一線。渡輪靠岸的汽笛像另一個世界的聲音。她跟在你身後半步——一路上沒有說話，也沒有回頭。
-en: Morning, and the fog is one shade thinner. The ferry's horn sounds like another world's noise. She walks half a step behind you — silent the whole way, and never once looking back.
+zh: 天亮了，霧薄了一線。渡輪靠岸的汽笛像另一個世界的聲音。身後半步的位置，一路上沒有出過聲音——你沒有回頭確認過。
+en: Morning, and the fog is one shade thinner. The ferry's horn sounds like another world's noise. The place half a step behind you makes no sound the whole way — and you never once turn to check.
 - a) 帶她上船 / Take her aboard 【requires flag:reached_her】→ ending:ending_calm
 - b) 只帶著日記上船 / Board with only the diary 【requires item:diary】→ san:-5, ending:ending_calm
 - c) 回頭再看灰澳一眼 / One last look back at Grey Cove → san:-6, ending:ending_calm ※殘酷點候補

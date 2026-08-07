@@ -228,6 +228,37 @@ func _install_dock_shortcut(db) -> void:
 	choices.append({"id": "fixture_chronicle_e2e_finish", "text_key": "fx.choice.text", "effects": {"ending": "ending_calm"}})
 
 
+## Reads res://data/chapters.json with its own FileAccess+JSON parse —
+## never through ChapterDB and never through the scene under test — so the
+## e2e assertions below compare the rendered pane against an independent
+## reading of the shipped data instead of re-encoding a chapter/paragraph
+## count that every content pass changes.
+func _shipped_chapters(check: Callable) -> Array:
+	var file := FileAccess.open("res://data/chapters.json", FileAccess.READ)
+	check.call(file != null, "e2e chronicle: the shipped data/chapters.json is readable")
+	if file == null:
+		return []
+	var parsed: Variant = JSON.parse_string(file.get_as_text())
+	file.close()
+	check.call(parsed is Array and not (parsed as Array).is_empty(), "e2e chronicle: the shipped data/chapters.json parses as a non-empty array")
+	return parsed as Array if parsed is Array else []
+
+
+## What scenes/chronicle.gd's reading pane must show for `chapter_id`: every
+## paragraph's translated text_key in file order, joined the way the pane
+## joins them. Empty when the id is absent, which the caller asserts against.
+func _expected_paragraphs(chapters: Array, chapter_id: String) -> String:
+	for entry in chapters:
+		if not (entry is Dictionary) or String((entry as Dictionary).get("id", "")) != chapter_id:
+			continue
+		var parts: Array[String] = []
+		for p in ((entry as Dictionary).get("paragraphs", []) as Array):
+			if p is Dictionary:
+				parts.append(tr(String((p as Dictionary).get("text_key", ""))))
+		return "\n\n".join(parts)
+	return ""
+
+
 func _test_full_chain_run_settle_meta_chronicle_open_chapter(check: Callable) -> void:
 	var db = _db()
 	_install_dock_shortcut(db)
@@ -278,8 +309,9 @@ func _test_full_chain_run_settle_meta_chronicle_open_chapter(check: Callable) ->
 	var chronicle_instance := _instantiate(check, "res://scenes/chronicle.tscn", "e2e chronicle")
 
 	if chronicle_instance != null:
+		var shipped := _shipped_chapters(check)
 		var list: VBoxContainer = chronicle_instance.get_node("Layout/ContentRow/ChapterListScroll/ChapterList")
-		check.call(list.get_child_count() == 2, "e2e chronicle: both real placeholder chapters are listed")
+		check.call(list.get_child_count() == shipped.size(), "e2e chronicle: every chapter the shipped data/chapters.json defines is listed (expected %d, got %d)" % [shipped.size(), list.get_child_count()])
 
 		var ch01_button: Button = null
 		for child in list.get_children():
@@ -291,7 +323,8 @@ func _test_full_chain_run_settle_meta_chronicle_open_chapter(check: Callable) ->
 		# 開章: actually open ch_01 and confirm its real prose renders.
 		chronicle_instance.call("_on_chapter_selected", "ch_01")
 		var label: Label = chronicle_instance.get_node("Layout/ContentRow/ReadingScroll/ReadingColumn/ParagraphsLabel")
-		var expected := "%s\n\n%s" % [tr("chronicle.ch_01.p1"), tr("chronicle.ch_01.p2")]
+		var expected := _expected_paragraphs(shipped, "ch_01")
+		check.call(expected != "", "e2e chronicle: the shipped ch_01 has paragraphs to render")
 		check.call(label.text == expected, "e2e chronicle: opening ch_01 renders its real prewritten paragraphs (got '%s')" % label.text)
 
 	_free(chronicle_instance)
