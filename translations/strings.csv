@@ -182,3 +182,14 @@ ev_mad_notices.choice_take_bucket,Take the bucket,接過漿糊桶
 ending_calm.text,"As the ferry pulls away the fog stops at the line of the breakwater and does not follow. You watch from the stern as Grey Cove shrinks, until it has sunk back into the white as though it had never risen out of it. Hours later you come ashore, and the city's morning is exactly as you left it: the trams on time, a queue at the baker's, someone apologising to you over a seat. Not one thing has been moved. And that, somehow, is the worst part.",渡輪離岸時，霧停在防波堤那條線上，沒有追出來。你站在船尾看灰澳縮小，直到它整個沉回白色裡，像從來沒有從那裡浮起來過。幾個小時後你上岸，城市的早晨和你離開時一模一樣：電車準點、麵包店排隊、有人為了一個位子跟你道歉。沒有一件事挪動過。而這竟是最可怕的部分。
 ending_death.text,"The ebb hands you back to Grey Cove. They find you below the tideline under a fine crust of salt, your clothes unaccountably dry. They carry you up on a door, and no one speaks, and no one asks who you were — this town gave up asking a long time ago. The man who examines you notes the hour and notes the tide, and then stops at the last column: no one can explain why your face looks so very much relieved.",退潮把你交還給灰澳。人們在潮線以下發現了你，身上覆著一層薄鹽，衣服卻乾得反常。他們用門板把你抬上來的時候，沒有人說話，也沒有人問你是誰——這鎮上的人早就不問了。驗屍的人記下時間、記下潮位，然後停在最後一欄：沒有人能解釋，為什麼你臉上的表情那麼像是鬆了一口氣。
 ending_madness.text,"You stay in Grey Cove. The innkeeper never asks how long you mean to stay, and the hook on his board stays empty. Each dawn you carry the paste bucket down to the pier and hang a fresh notice; each dawn the fog is thick enough, just, to hide the sea, and thins only once the hanging is done. The townsfolk nod to you now, with the smile at that angle. The face on the eighth grows more familiar every day — only the name will not come back.",你留在灰澳。旅店的老闆從不問你要待多久，鑰匙牆上那一格始終空著。每天清晨你提著漿糊桶去碼頭，貼一張新的啟事；貼的時候霧總是剛好厚到看不見海，貼完了才慢慢散。鎮上的人現在會對你點頭了，用那個角度的微笑。第八張的臉你越來越熟——只是再也想不起名字。
+ui.chronicle.entry_button,Chronicle,手記
+ui.chronicle.title,Chronicle,手記
+ui.chronicle.back,Back,返回
+ui.chronicle.locked_title,???,？？？
+chronicle.ch_01.title,[PLACEHOLDER] Chapter One: Landfall,〔佔位〕第一章：靠岸
+chronicle.ch_01.p1,[PLACEHOLDER] She remembers the pier before she remembers her own name -- placeholder prose for the content pass.,〔佔位文字，待文案輪替換〕她記得那座碼頭，比記得自己的名字還早。
+chronicle.ch_01.p2,"[PLACEHOLDER] The ferry horn still echoes in memory, an unfinished note the writer has yet to resolve.",〔佔位文字，待文案輪替換〕渡輪的汽笛聲仍在記憶裡迴盪，一個尚未收尾的音。
+chronicle.ch_02.title,[PLACEHOLDER] Chapter Two: What the Fog Kept,〔佔位〕第二章：霧留下的
+chronicle.ch_02.p1,"[PLACEHOLDER] Placeholder paragraph one for the good-ending chapter, awaiting the content pass.",〔佔位文字，待文案輪替換〕平靜結局章節的佔位第一段。
+chronicle.ch_02.p2,[PLACEHOLDER] Placeholder paragraph two.,〔佔位文字，待文案輪替換〕佔位第二段。
+chronicle.ch_02.p3,"[PLACEHOLDER] Placeholder paragraph three, closing the chapter.",〔佔位文字，待文案輪替換〕佔位第三段，收束整章。
