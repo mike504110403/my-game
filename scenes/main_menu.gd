@@ -16,12 +16,15 @@ extends Control
 ## EventDB.validate_data()'s own doc comment for the P1 BLOCKER this
 ## distinction originally fixed, and MemoryTree/HeirloomVault's matching
 ## doc comments for why they needed the identical split before joining this
-## gate).
+## gate). Chronicle-engine wave (ADR 0007) extends this to a FOUR-way gate:
+## ChapterDB.validate_data(known_event_ids, known_ending_ids) joins the same
+## way, for the same reason — see that method's own doc comment.
 
 const EventState := preload("res://src/events/event_state.gd")
 const SaveStore := preload("res://src/meta/save_store.gd")
 const MemoryTree := preload("res://src/meta/memory_tree.gd")
 const HeirloomVault := preload("res://src/meta/heirloom_vault.gd")
+const ChapterDB := preload("res://src/data/chapter_db.gd")
 
 const BACKGROUND_PATH := "res://assets/art/bg/menu.png"
 
@@ -42,6 +45,10 @@ static var _test_save_path := ""
 ## module's real default res:// path".
 static var _test_skill_tree_path := ""
 static var _test_heirlooms_path := ""
+## Chronicle-engine wave (ADR 0007) addition — same seam idea as
+## _test_skill_tree_path/_test_heirlooms_path above, for ChapterDB's fourth
+## gate check.
+static var _test_chapters_path := ""
 
 @onready var _background: TextureRect = $BackgroundTexture
 @onready var _title_label: Label = $VBoxContainer/TitleLabel
@@ -81,6 +88,12 @@ func _on_start_pressed() -> void:
 	var validation_errors: Array = EventDB.validate_data()
 	validation_errors.append_array(_make_memory_tree().validate_data())
 	validation_errors.append_array(_make_heirloom_vault().validate_data())
+	# Chronicle-engine wave (ADR 0007) — fourth gate check. ChapterDB.
+	# validate_data() needs the real event/ending id sets to catch a
+	# chapter's unlock condition or paragraph referencing a nonexistent
+	# id (see that method's own doc comment for why they're explicit
+	# parameters rather than an internal EventDB lookup).
+	validation_errors.append_array(_make_chapter_db().validate_data(_known_event_ids(), _known_ending_ids()))
 	if not validation_errors.is_empty():
 		push_error("Start gate: validate_data() found errors, refusing to start a run: %s" % str(validation_errors))
 		return
@@ -162,3 +175,21 @@ static func _make_memory_tree() -> MemoryTree:
 
 static func _make_heirloom_vault() -> HeirloomVault:
 	return HeirloomVault.new() if _test_heirlooms_path == "" else HeirloomVault.new(_test_heirlooms_path)
+
+
+static func _make_chapter_db() -> ChapterDB:
+	return ChapterDB.new() if _test_chapters_path == "" else ChapterDB.new(_test_chapters_path)
+
+
+static func _known_event_ids() -> Array:
+	var ids: Array = []
+	for event in EventDB.all_events():
+		ids.append(String((event as Dictionary).get("id", "")))
+	return ids
+
+
+static func _known_ending_ids() -> Array:
+	var ids: Array = []
+	for ending in EventDB.all_endings():
+		ids.append(String((ending as Dictionary).get("id", "")))
+	return ids

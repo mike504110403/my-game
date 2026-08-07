@@ -121,6 +121,10 @@ const UI_TRANSLATION_KEYS: Array[String] = [
 	"ui.meta.equip_denied_no_free_slots",
 	"ui.meta.equip_denied_already_equipped",
 	"ui.meta.save_failed",
+	"ui.chronicle.entry_button",
+	"ui.chronicle.title",
+	"ui.chronicle.back",
+	"ui.chronicle.locked_title",
 ]
 
 var _events: Dictionary = {}
