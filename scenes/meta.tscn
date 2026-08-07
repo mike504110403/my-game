@@ -1,11 +1,13 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene load_steps=3 format=3]
 
 [ext_resource type="Script" path="res://scenes/meta.gd" id="1"]
+[ext_resource type="Theme" path="res://assets/theme/game_theme.tres" id="2"]
 
 [node name="Meta" type="Control"]
 layout_mode = 3
 anchor_right = 1.0
 anchor_bottom = 1.0
+theme = ExtResource("2")
 script = ExtResource("1")
 
 [node name="BackgroundTexture" type="TextureRect" parent="."]
@@ -14,6 +16,7 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
+modulate = Color(0.35, 0.33, 0.32, 1)
 stretch_mode = 6
 expand_mode = 1
 
@@ -44,14 +47,40 @@ text = ""
 
 [node name="StatsRow" type="HBoxContainer" parent="Layout"]
 layout_mode = 2
+theme_override_constants/separation = 8
 
-[node name="MemoryPointsLabel" type="Label" parent="Layout/StatsRow"]
+[node name="FleshIcon" type="TextureRect" parent="Layout/StatsRow"]
+custom_minimum_size = Vector2(28, 28)
+layout_mode = 2
+stretch_mode = 5
+expand_mode = 1
+
+[node name="FleshAmountLabel" type="Label" parent="Layout/StatsRow"]
+layout_mode = 2
+text = ""
+
+[node name="MindIcon" type="TextureRect" parent="Layout/StatsRow"]
+custom_minimum_size = Vector2(28, 28)
+layout_mode = 2
+stretch_mode = 5
+expand_mode = 1
+
+[node name="MindAmountLabel" type="Label" parent="Layout/StatsRow"]
+layout_mode = 2
+text = ""
+
+[node name="VisionIcon" type="TextureRect" parent="Layout/StatsRow"]
+custom_minimum_size = Vector2(28, 28)
+layout_mode = 2
+stretch_mode = 5
+expand_mode = 1
+
+[node name="VisionAmountLabel" type="Label" parent="Layout/StatsRow"]
 layout_mode = 2
 text = ""
 
 [node name="RunsCompletedLabel" type="Label" parent="Layout/StatsRow"]
 layout_mode = 2
-text = ""
 
 [node name="ScrollContainer" type="ScrollContainer" parent="Layout"]
 layout_mode = 2
@@ -60,13 +89,56 @@ size_flags_vertical = 3
 [node name="ContentVBox" type="VBoxContainer" parent="Layout/ScrollContainer"]
 layout_mode = 2
 size_flags_horizontal = 3
+theme_override_constants/separation = 16
 
 [node name="TreeTitleLabel" type="Label" parent="Layout/ScrollContainer/ContentVBox"]
 layout_mode = 2
 text = ""
 
-[node name="TreeList" type="VBoxContainer" parent="Layout/ScrollContainer/ContentVBox"]
+[node name="TreeArea" type="HBoxContainer" parent="Layout/ScrollContainer/ContentVBox"]
 layout_mode = 2
+size_flags_horizontal = 3
+alignment = 1
+theme_override_constants/separation = 40
+
+[node name="BodyColumn" type="Control" parent="Layout/ScrollContainer/ContentVBox/TreeArea"]
+layout_mode = 2
+
+[node name="MindColumn" type="Control" parent="Layout/ScrollContainer/ContentVBox/TreeArea"]
+layout_mode = 2
+
+[node name="ReincColumn" type="Control" parent="Layout/ScrollContainer/ContentVBox/TreeArea"]
+layout_mode = 2
+
+[node name="DetailPanel" type="PanelContainer" parent="Layout/ScrollContainer/ContentVBox"]
+layout_mode = 2
+
+[node name="DetailVBox" type="VBoxContainer" parent="Layout/ScrollContainer/ContentVBox/DetailPanel"]
+layout_mode = 2
+
+[node name="DetailNameLabel" type="Label" parent="Layout/ScrollContainer/ContentVBox/DetailPanel/DetailVBox"]
+layout_mode = 2
+text = ""
+
+[node name="DetailDescLabel" type="Label" parent="Layout/ScrollContainer/ContentVBox/DetailPanel/DetailVBox"]
+layout_mode = 2
+autowrap_mode = 2
+text = ""
+
+[node name="DetailCostLabel" type="Label" parent="Layout/ScrollContainer/ContentVBox/DetailPanel/DetailVBox"]
+layout_mode = 2
+text = ""
+
+[node name="DetailMissingLabel" type="RichTextLabel" parent="Layout/ScrollContainer/ContentVBox/DetailPanel/DetailVBox"]
+layout_mode = 2
+bbcode_enabled = true
+fit_content = true
+scroll_active = false
+text = ""
+
+[node name="DetailBuyButton" type="Button" parent="Layout/ScrollContainer/ContentVBox/DetailPanel/DetailVBox"]
+layout_mode = 2
+text = ""
 
 [node name="VaultTitleLabel" type="Label" parent="Layout/ScrollContainer/ContentVBox"]
 layout_mode = 2
@@ -74,6 +146,7 @@ text = ""
 
 [node name="VaultList" type="VBoxContainer" parent="Layout/ScrollContainer/ContentVBox"]
 layout_mode = 2
+theme_override_constants/separation = 8
 
 [node name="ChronicleButton" type="Button" parent="Layout"]
 layout_mode = 2
@@ -83,5 +156,6 @@ text = ""
 layout_mode = 2
 text = ""
 
+[connection signal="pressed" from="Layout/ScrollContainer/ContentVBox/DetailPanel/DetailVBox/DetailBuyButton" to="." method="_on_detail_buy_pressed"]
 [connection signal="pressed" from="Layout/ChronicleButton" to="." method="_on_chronicle_pressed"]
 [connection signal="pressed" from="Layout/BackButton" to="." method="_on_back_pressed"]

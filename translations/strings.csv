@@ -44,6 +44,9 @@ ui.meta.unequip,Unequip,卸下
 ui.meta.equip_denied_no_free_slots,No free equip slots,裝備欄已滿
 ui.meta.equip_denied_already_equipped,Already equipped,已裝備
 ui.meta.save_failed,Save failed. Try again.,存檔失敗，請重試。
+ui.meta.buy_button,Purchase,購買
+ui.meta.missing_prefix,Missing: %s,還缺：%s
+ui.meta.select_node_hint,Select a node to view its details,點選節點查看詳情
 item.brass_key.name,Brass Key,黃銅鑰匙
 item.diary.name,Diary,日記
 item.ferry_ticket.name,Return Ticket,回程船票
