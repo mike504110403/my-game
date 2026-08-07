@@ -11,7 +11,7 @@ extends Control
 ## discrepancy — see docs/adr or the P2b completion report for the full
 ## exchange): gates on EventDB.validate_data() + MemoryTree.validate_data()
 ## + HeirloomVault.validate_data() — validate_data() SPECIFICALLY on all
-## three, never the wider validate() (which also cross-checks translations/
+## four, never the wider validate() (which also cross-checks translations/
 ## strings.csv, a dev-only file that never ships in an exported .pck — see
 ## EventDB.validate_data()'s own doc comment for the P1 BLOCKER this
 ## distinction originally fixed, and MemoryTree/HeirloomVault's matching
