@@ -75,8 +75,13 @@ text = ""
 [node name="VaultList" type="VBoxContainer" parent="Layout/ScrollContainer/ContentVBox"]
 layout_mode = 2
 
+[node name="ChronicleButton" type="Button" parent="Layout"]
+layout_mode = 2
+text = ""
+
 [node name="BackButton" type="Button" parent="Layout"]
 layout_mode = 2
 text = ""
 
+[connection signal="pressed" from="Layout/ChronicleButton" to="." method="_on_chronicle_pressed"]
 [connection signal="pressed" from="Layout/BackButton" to="." method="_on_back_pressed"]

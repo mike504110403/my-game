@@ -47,7 +47,27 @@ extends RefCounted
 ##     heirlooms: [String],   -- owned heirloom ids
 ##     equipped: [String],    -- equipped heirloom ids (subset of heirlooms)
 ##     runs_completed: int >= 0,
+##     visited_events: [String],   -- OPTIONAL, set-like (no duplicates); every
+##                                 -- event id the player has ever visited
+##                                 -- across all runs (chronicle-engine wave,
+##                                 -- ADR 0007). Written by RunSettlement.
+##                                 -- settle() at run end, folded from
+##                                 -- EventState.visited_events().
+##     achieved_endings: [String], -- OPTIONAL, set-like (no duplicates);
+##                                 -- every ending id the player has ever
+##                                 -- reached across all runs. Same writer.
 ##   }
+##
+## visited_events/achieved_endings are OPTIONAL fields, deliberately: they
+## were added after v1 saves already existed in the wild, and requiring
+## their presence would quarantine (and thereby wipe memory_points/
+## purchased/heirlooms/equipped/runs_completed) every pre-existing save the
+## instant this wave shipped. validate() only checks their SHAPE when
+## present (string array, no duplicates) — a save that omits them entirely
+## is legal, and every reader treats "absent" the same as "empty array" (see
+## src/meta/run_settlement.gd / scenes/chronicle.gd, both of which read via
+## save.get(key, []) rather than assuming the key exists). SCHEMA_VERSION is
+## NOT bumped for this addition — it stays backward-compatible within v1.
 ##
 ## Path is injectable via the constructor (default: the real user save
 ## path) precisely so tests never touch the real player's save file.
@@ -96,6 +116,8 @@ func default_data() -> Dictionary:
 		"heirlooms": [],
 		"equipped": [],
 		"runs_completed": 0,
+		"visited_events": [],
+		"achieved_endings": [],
 	}
 
 
@@ -180,6 +202,21 @@ func validate(data: Variant) -> Array:
 
 	if not _is_nonneg_int(d.get("runs_completed", null)):
 		errors.append("runs_completed must be an integer >= 0 (got %s)" % str(d.get("runs_completed", null)))
+
+	# visited_events/achieved_endings are OPTIONAL (see the class header's
+	# backward-compat note) — absence is legal and treated as an empty set
+	# by every reader; only a PRESENT-but-malformed value is an error.
+	var visited_v: Variant = d.get("visited_events", null)
+	if visited_v != null:
+		_validate_string_array(errors, visited_v, "visited_events")
+		if visited_v is Array:
+			_validate_no_duplicates(errors, visited_v as Array, "visited_events")
+
+	var achieved_v: Variant = d.get("achieved_endings", null)
+	if achieved_v != null:
+		_validate_string_array(errors, achieved_v, "achieved_endings")
+		if achieved_v is Array:
+			_validate_no_duplicates(errors, achieved_v as Array, "achieved_endings")
 
 	return errors
 

@@ -1,0 +1,23 @@
+[
+	{
+		"id": "ch_01",
+		"title_key": "chronicle.ch_01.title",
+		"art": "",
+		"unlock": {"type": "events_any", "ids": ["ev_dock"]},
+		"paragraphs": [
+			{"event_id": "ev_dock", "text_key": "chronicle.ch_01.p1"},
+			{"event_id": "ev_dawn_ferry", "text_key": "chronicle.ch_01.p2"}
+		]
+	},
+	{
+		"id": "ch_02",
+		"title_key": "chronicle.ch_02.title",
+		"art": "",
+		"unlock": {"type": "ending", "id": "ending_calm"},
+		"paragraphs": [
+			{"event_id": "ev_mad_notices", "text_key": "chronicle.ch_02.p1"},
+			{"event_id": "ev_madness_onset", "text_key": "chronicle.ch_02.p2"},
+			{"event_id": "ev_dawn_ferry", "text_key": "chronicle.ch_02.p3"}
+		]
+	}
+]
