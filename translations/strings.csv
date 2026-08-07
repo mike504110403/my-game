@@ -9,6 +9,12 @@ ui.event.locked_san,Requires more Sanity,需要更高的理智
 ui.event.locked_item,Requires an item you don't have,缺少必要道具
 ui.event.locked_flag,Conditions not met,條件尚未滿足
 ui.event.locked_suffix,%s — %s,%s（%s）
+ui.event.feedback.hp_loss,Flesh remembers: HP -%d,血肉記下了這一筆——生命 −%d
+ui.event.feedback.hp_gain,Breath returns: HP +%d,喘息回到胸口——生命 +%d
+ui.event.feedback.san_loss,Something in you erodes: SAN -%d,某種東西悄悄剝落——理智 −%d
+ui.event.feedback.san_gain,The fog thins a little: SAN +%d,霧稍稍退開——理智 +%d
+ui.event.feedback.item_gained,Taken: %s,收入行囊：%s
+ui.event.feedback.item_lost,Given up: %s,失去了：%s
 ui.ending.back,Back to Menu,返回主選單
 ui.ending.memory_gained,Residual Memory +%d,殘存記憶 +%d
 ui.ending.new_heirloom,New heirloom: %s,新獲得傳承品：%s
@@ -37,6 +43,11 @@ ui.meta.unequip,Unequip,卸下
 ui.meta.equip_denied_no_free_slots,No free equip slots,裝備欄已滿
 ui.meta.equip_denied_already_equipped,Already equipped,已裝備
 ui.meta.save_failed,Save failed. Try again.,存檔失敗，請重試。
+item.brass_key.name,Brass Key,黃銅鑰匙
+item.diary.name,Diary,日記
+item.ferry_ticket.name,Return Ticket,回程船票
+item.salt_charm.name,Salt Charm,鹽符
+item.whiskey.name,Whiskey,威士忌
 skill_tree.body_1.name,Iron Resolve I,鐵之意志·一
 skill_tree.body_1.desc,Steels the body against harm. +5 Max HP.,強化肉身抵禦傷害。上限生命 +5。
 skill_tree.body_2.name,Iron Resolve II,鐵之意志·二

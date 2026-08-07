@@ -1,0 +1,15 @@
+[gd_resource type="Theme" load_steps=3 format=3]
+
+[ext_resource type="FontFile" path="res://assets/fonts/noto_serif_tc/NotoSerifTC-Regular.otf" id="1_regular"]
+[ext_resource type="FontFile" path="res://assets/fonts/noto_serif_tc/NotoSerifTC-Bold.otf" id="2_bold"]
+
+[resource]
+default_font = ExtResource("1_regular")
+default_font_size = 18
+Label/colors/font_color = Color(0.847059, 0.788235, 0.658824, 1)
+RichTextLabel/colors/default_color = Color(0.847059, 0.788235, 0.658824, 1)
+Button/fonts/font = ExtResource("2_bold")
+Button/colors/font_color = Color(0.847059, 0.788235, 0.658824, 1)
+Button/colors/font_hover_color = Color(0.545098, 0.101961, 0.101961, 1)
+Button/colors/font_pressed_color = Color(0.545098, 0.101961, 0.101961, 1)
+Button/colors/font_focus_color = Color(0.545098, 0.101961, 0.101961, 1)

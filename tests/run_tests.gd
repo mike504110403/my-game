@@ -104,6 +104,9 @@ func _initialize() -> void:
 	var event_peek_ui_tests = load("res://tests/event_peek_ui_tests.gd").new()
 	event_peek_ui_tests.run(Callable(self, "_check"))
 
+	var event_feedback_tests = load("res://tests/event_feedback_tests.gd").new()
+	event_feedback_tests.run(Callable(self, "_check"))
+
 	var meta_screen_tests = load("res://tests/meta_screen_tests.gd").new()
 	meta_screen_tests.run(Callable(self, "_check"))
 

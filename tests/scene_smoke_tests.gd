@@ -101,12 +101,12 @@ func _test_event_smoke(check: Callable) -> void:
 
 	var instance := _instantiate(check, "res://scenes/event.tscn", "scene smoke: event")
 	if instance != null:
-		var art: TextureRect = instance.get_node("Layout/EventArt")
+		var art: TextureRect = instance.get_node("Card/Layout/EventArt")
 		var min_size: Vector2 = art.get_combined_minimum_size()
 		check.call(min_size.x <= VIEWPORT_SIZE.x and min_size.y <= VIEWPORT_SIZE.y,
 			"scene smoke: event — layout guard: EventArt combined_minimum_size %s fits viewport %s" % [min_size, VIEWPORT_SIZE])
 
-		var choices_container: VBoxContainer = instance.get_node("Layout/ChoicesContainer")
+		var choices_container: VBoxContainer = instance.get_node("Card/Layout/ChoicesContainer")
 		check.call(choices_container.get_child_count() > 0, "scene smoke: event — at least one choice button was built for the entry event")
 	_free(instance)
 	EventState.active = null
