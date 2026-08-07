@@ -16,7 +16,6 @@ ui.event.feedback.san_gain,The fog thins a little: SAN +%d,霧稍稍退開——
 ui.event.feedback.item_gained,Taken: %s,收入行囊：%s
 ui.event.feedback.item_lost,Given up: %s,失去了：%s
 ui.ending.back,Back to Menu,返回主選單
-ui.ending.memory_gained,Residual Memory +%d,殘存記憶 +%d
 ui.ending.new_heirloom,New heirloom: %s,新獲得傳承品：%s
 ui.ending.save_failed,Save failed. Try again.,存檔失敗，請重試。
 ui.event.peek_button,Peek (%d),預視（%d）
@@ -29,12 +28,14 @@ ui.event.peek_ending,May end the journey,可能終結旅程
 ui.event.peek_goto,The story continues,故事將繼續
 ui.main_menu.reincarnate,Reincarnation,輪迴
 ui.meta.title,Reincarnation,輪迴
-ui.meta.memory_points,Residual Memory: %d,殘存記憶：%d
 ui.meta.runs_completed,Runs Completed: %d,完成輪迴：%d
 ui.meta.back,Back,返回
 ui.meta.tree_title,Memory Tree,記憶技能樹
 ui.meta.vault_title,Heirloom Vault,傳承庫
-ui.meta.node_cost,Cost: %d,花費：%d
+ui.meta.fragment.flesh,Flesh,血肉
+ui.meta.fragment.mind,Mind,心神
+ui.meta.fragment.vision,Vision,預視
+ui.meta.fragment_amount,%s %d,%s %d
 ui.meta.node_status_purchased,Purchased,已購
 ui.meta.node_status_locked,Locked,鎖定
 ui.meta.heirloom_unknown,???,???
@@ -43,6 +44,9 @@ ui.meta.unequip,Unequip,卸下
 ui.meta.equip_denied_no_free_slots,No free equip slots,裝備欄已滿
 ui.meta.equip_denied_already_equipped,Already equipped,已裝備
 ui.meta.save_failed,Save failed. Try again.,存檔失敗，請重試。
+ui.meta.buy_button,Purchase,購買
+ui.meta.missing_prefix,Missing: %s,還缺：%s
+ui.meta.select_node_hint,Select a node to view its details,點選節點查看詳情
 item.brass_key.name,Brass Key,黃銅鑰匙
 item.diary.name,Diary,日記
 item.ferry_ticket.name,Return Ticket,回程船票

@@ -8,8 +8,19 @@ extends RefCounted
 ## .claude/wip.md's 流程備忘): asserted on a leaf node (_back_button), not a
 ## top-level Container, which measures (0, 0) under this bare -s harness
 ## regardless of its children.
+##
+## Tree-UI wave (meta-tree-ui brief): the flat TreeList row-per-node layout
+## is gone — nodes are now icon Buttons ("NodeButton_<id>", each wrapping a
+## child "Icon" TextureRect) laid out under three branch columns
+## (BodyColumn/MindColumn/ReincColumn), selected via click into a shared
+## DetailPanel rather than each row carrying its own inline buy button.
+## VaultList rows are now each wrapped in a "VaultCard_<id>" PanelContainer
+## (brief item 3's card restyle), so _find_vault_row() below descends one
+## extra level to the card's "Row" child versus the old row-is-the-direct-
+## child structure.
 
 const SaveStore := preload("res://src/meta/save_store.gd")
+const MemoryTree := preload("res://src/meta/memory_tree.gd")
 const Meta := preload("res://scenes/meta.gd")
 
 var VIEWPORT_SIZE := Vector2(
@@ -17,13 +28,21 @@ var VIEWPORT_SIZE := Vector2(
 	ProjectSettings.get_setting("display/window/size/viewport_height", 720)
 )
 
+const NODE_ORDER := ["body_1", "body_2", "body_3", "body_4", "mind_1", "mind_2", "mind_3", "mind_4", "reinc_1", "reinc_2", "reinc_3", "reinc_4"]
+const COLUMN_NAME_BY_BRANCH := {"body": "BodyColumn", "mind": "MindColumn", "reinc": "ReincColumn"}
+
 var _path_counter := 0
 
 
 func run(check: Callable) -> void:
+	_test_node_visual_state_pure_function(check)
+
 	_test_smoke_fresh_save(check)
-	_test_tree_row_statuses(check)
-	_test_buy_persists_and_refreshes_row(check)
+	_test_tree_node_icons_and_modulate(check)
+	_test_connectors_exist_for_every_requires_edge(check)
+	_test_click_buyable_node_enables_detail_buy_button(check)
+	_test_click_insufficient_node_shows_disabled_button_and_missing_text(check)
+	_test_buy_persists_and_refreshes_node(check)
 	_test_buy_twice_in_a_row_does_not_double_charge(check)
 	_test_vault_unowned_shows_silhouette_no_action(check)
 	_test_vault_owned_unequipped_shows_equip_button(check)
@@ -84,14 +103,47 @@ func _free(instance: Node) -> void:
 	Meta._test_save_path = ""
 
 
-func _find_tree_row(instance: Node, node_id_index: int) -> HBoxContainer:
-	var tree_list: VBoxContainer = instance.get_node("Layout/ScrollContainer/ContentVBox/TreeList")
-	return tree_list.get_child(node_id_index) as HBoxContainer
+func _branch_of(id: String) -> String:
+	return id.split("_")[0]
+
+
+func _find_node_button(instance: Node, id: String) -> Button:
+	var column_name: String = COLUMN_NAME_BY_BRANCH[_branch_of(id)]
+	return instance.get_node("Layout/ScrollContainer/ContentVBox/TreeArea/%s/NodeButton_%s" % [column_name, id]) as Button
 
 
 func _find_vault_row(instance: Node, item_index: int) -> HBoxContainer:
 	var vault_list: VBoxContainer = instance.get_node("Layout/ScrollContainer/ContentVBox/VaultList")
-	return vault_list.get_child(item_index) as HBoxContainer
+	var card: PanelContainer = vault_list.get_child(item_index) as PanelContainer
+	return card.get_node("Row") as HBoxContainer
+
+
+## ★ acceptance criterion (seam): Meta.node_visual_state() is a pure,
+## independently-callable function — no scene tree required. Exercises all
+## four example states the brief asks for: purchased, buyable, insufficient
+## fragments (locked), and requires_not_met (locked) — against the real
+## skill_tree.json data (body_1/body_2 nodes, same fixture-style costs the
+## other MemoryTree tests use).
+func _test_node_visual_state_pure_function(check: Callable) -> void:
+	var tree := MemoryTree.new()
+
+	var purchased_save := {"purchased": {"body_1": true}, "fragments": {}}
+	check.call(Meta.node_visual_state(tree, "body_1", purchased_save) == "purchased", "node_visual_state: an already-purchased node reports 'purchased'")
+
+	var buyable_save := {"purchased": {}, "fragments": {"flesh": 6}}
+	check.call(Meta.node_visual_state(tree, "body_1", buyable_save) == "buyable", "node_visual_state: body_1 (cost flesh:6, no requires) with exactly 6 flesh reports 'buyable'")
+
+	var insufficient_save := {"purchased": {}, "fragments": {"flesh": 0}}
+	check.call(Meta.node_visual_state(tree, "body_1", insufficient_save) == "locked", "node_visual_state: body_1 with 0 flesh (insufficient_fragments) reports 'locked'")
+
+	var requires_not_met_save := {"purchased": {}, "fragments": {"flesh": 999}}
+	check.call(Meta.node_visual_state(tree, "body_2", requires_not_met_save) == "locked", "node_visual_state: body_2 (requires body_1, not purchased) reports 'locked' even with ample fragments (requires_not_met, not insufficient_fragments)")
+
+	# ★ mutation guard: a stub that always returns "buyable" would pass the
+	# buyable case above but must fail both locked cases and the purchased
+	# case — pinning the function to actually branch on purchased/can_buy
+	# rather than a constant.
+	check.call(Meta.node_visual_state(tree, "body_1", purchased_save) != "buyable", "node_visual_state mutation guard: purchased must not read as buyable")
 
 
 func _test_smoke_fresh_save(check: Callable) -> void:
@@ -105,20 +157,9 @@ func _test_smoke_fresh_save(check: Callable) -> void:
 	var min_size: Vector2 = back_button.get_combined_minimum_size()
 	check.call(min_size.x <= VIEWPORT_SIZE.x and min_size.y <= VIEWPORT_SIZE.y, "meta.tscn layout guard (leaf node): BackButton combined_minimum_size %s fits viewport %s" % [min_size, VIEWPORT_SIZE])
 
-	var tree_list: VBoxContainer = instance.get_node("Layout/ScrollContainer/ContentVBox/TreeList")
-	check.call(tree_list.get_child_count() == 12, "meta.tscn: tree list shows all 12 skill-tree nodes (got %d)" % tree_list.get_child_count())
-
-	# ★ review fix F6: the BackButton check above is a fixed, short string —
-	# it passes regardless of any real content, so it never actually guards
-	# against overflow. The genuine overflow risk is _rebuild_tree_list()'s
-	# info Label leaf nodes (a "name — desc" string concatenation built
-	# from skill_tree.json's real, variable-length content, with no
-	# autowrap), so that's where the layout guard that can actually go red
-	# belongs.
-	for row in tree_list.get_children():
-		var info_label: Label = (row as HBoxContainer).get_child(0)
-		var label_min_size: Vector2 = info_label.get_combined_minimum_size()
-		check.call(label_min_size.x <= VIEWPORT_SIZE.x, "meta.tscn layout guard (info Label leaf node): '%s' combined_minimum_size.x (%s) fits viewport width (%s)" % [info_label.text, label_min_size.x, VIEWPORT_SIZE.x])
+	for id in NODE_ORDER:
+		var button := _find_node_button(instance, id)
+		check.call(button != null, "meta.tscn: NodeButton_%s exists under its branch column" % id)
 
 	var vault_list: VBoxContainer = instance.get_node("Layout/ScrollContainer/ContentVBox/VaultList")
 	check.call(vault_list.get_child_count() == 3, "meta.tscn: vault list shows all 3 heirlooms (got %d)" % vault_list.get_child_count())
@@ -127,34 +168,97 @@ func _test_smoke_fresh_save(check: Callable) -> void:
 	_cleanup(path)
 
 
-## Three-way split of tree-row statuses, against a save with 8 points and
-## body_1 already purchased (seeded directly into the fixture, not bought
-## during the test — so all 8 points remain available):
-##   - body_1 (purchased): disabled, shows "Purchased".
-##   - body_2 (cost 12, requires body_1 — prerequisite met): still disabled,
-##     because its cost (12) exceeds the 8 available points
-##     (insufficient_points, not requires_not_met).
-##   - mind_1 (cost 8, no requires): enabled/buyable, exactly affordable.
-func _test_tree_row_statuses(check: Callable) -> void:
+## ★ acceptance criterion: every node has a TextureRect ("Icon") with a
+## non-null texture, and purchased vs. locked nodes carry a different
+## modulate (brief: "已購節點與鎖定節點 modulate 不同").
+func _test_tree_node_icons_and_modulate(check: Callable) -> void:
 	var path := _make_path()
 	_cleanup(path)
-	_write_save(path, {"memory_points": 8, "purchased": {"body_1": true}})
+	_write_save(path, {"fragments": {"flesh": 8, "mind": 6}, "purchased": {"body_1": true}})
 
 	var instance := _instantiate_meta(path)
-	var nodes_order := ["body_1", "body_2", "body_3", "body_4", "mind_1", "mind_2", "mind_3", "mind_4", "reinc_1", "reinc_2", "reinc_3", "reinc_4"]
 
-	var body_1_row := _find_tree_row(instance, nodes_order.find("body_1"))
-	var body_1_button: Button = body_1_row.get_child(1)
-	check.call(body_1_button.disabled, "purchased node (body_1) shows a disabled status button")
+	for id in NODE_ORDER:
+		var button := _find_node_button(instance, id)
+		var icon: TextureRect = button.get_node("Icon")
+		check.call(icon.texture != null, "NodeButton_%s's Icon has a non-null texture" % id)
 
-	var body_2_row := _find_tree_row(instance, nodes_order.find("body_2"))
-	var body_2_button: Button = body_2_row.get_child(1)
-	check.call(body_2_button.disabled, "body_2 (requires body_1, met, but its cost 12 exceeds the 8 available points) shows a disabled/locked button")
+	var body_1_icon: TextureRect = _find_node_button(instance, "body_1").get_node("Icon")
+	var body_2_icon: TextureRect = _find_node_button(instance, "body_2").get_node("Icon")
+	check.call(body_1_icon.modulate != body_2_icon.modulate, "purchased body_1's icon modulate differs from locked body_2's icon modulate (body_2 needs 9 flesh, only 8 available)")
 
-	var mind_1_row := _find_tree_row(instance, nodes_order.find("mind_1"))
-	var mind_1_button: Button = mind_1_row.get_child(1)
-	check.call(not mind_1_button.disabled, "mind_1 (no requires, cost 8, exactly affordable) shows an enabled buy button")
-	check.call(mind_1_button.text.find("8") != -1, "mind_1's buy button label shows its cost (8)")
+	var mind_1_icon: TextureRect = _find_node_button(instance, "mind_1").get_node("Icon")
+	check.call(mind_1_icon.modulate == body_1_icon.modulate, "buyable mind_1 (affordable, no requires) shares purchased body_1's full-color modulate, not the dimmed locked modulate")
+
+	_free(instance)
+	_cleanup(path)
+
+
+## ★ mutation guard: skill_tree.json's requires graph has 9 edges (3 per
+## branch: node 2->1, 3->2, 4->3), computed here from the real MemoryTree
+## data rather than hardcoded, so this stays valid if the data changes.
+## Removing _build_connectors()'s call (or gutting its body) drops this to 0.
+func _test_connectors_exist_for_every_requires_edge(check: Callable) -> void:
+	var path := _make_path()
+	_cleanup(path)
+
+	var tree := MemoryTree.new()
+	var expected_edges := 0
+	for node in tree.all_nodes():
+		expected_edges += (node.get("requires", []) as Array).size()
+	check.call(expected_edges > 0, "sanity: skill_tree.json has at least one requires edge to test connectors against (got %d)" % expected_edges)
+
+	var instance := _instantiate_meta(path)
+
+	var found_edges := 0
+	for branch in COLUMN_NAME_BY_BRANCH.keys():
+		var column: Control = instance.get_node("Layout/ScrollContainer/ContentVBox/TreeArea/%s" % COLUMN_NAME_BY_BRANCH[branch])
+		var connectors: Control = column.get_node("Connectors")
+		for child in connectors.get_children():
+			check.call(child is Line2D, "every Connectors child is a Line2D (got %s)" % child.get_class())
+			found_edges += 1
+
+	check.call(found_edges == expected_edges, "connector Line2D count (%d) matches skill_tree.json's requires edge count (%d)" % [found_edges, expected_edges])
+
+	_free(instance)
+	_cleanup(path)
+
+
+## ★ acceptance criterion: clicking a buyable node selects it and enables
+## the shared detail panel's buy button.
+func _test_click_buyable_node_enables_detail_buy_button(check: Callable) -> void:
+	var path := _make_path()
+	_cleanup(path)
+	_write_save(path, {"fragments": {"mind": 6}})
+
+	var instance := _instantiate_meta(path)
+	instance.call("_on_node_pressed", "mind_1")
+
+	var buy_button: Button = instance.get_node("Layout/ScrollContainer/ContentVBox/DetailPanel/DetailVBox/DetailBuyButton")
+	check.call(not buy_button.disabled, "clicking mind_1 (affordable, no requires) enables the detail panel's buy button")
+
+	var name_label: Label = instance.get_node("Layout/ScrollContainer/ContentVBox/DetailPanel/DetailVBox/DetailNameLabel")
+	check.call(name_label.text == tr("skill_tree.mind_1.name"), "the detail panel shows the selected node's name")
+
+	_free(instance)
+	_cleanup(path)
+
+
+## ★ acceptance criterion: clicking an unaffordable node disables the buy
+## button and shows non-empty shortfall text (brief: "缺額文字非空").
+func _test_click_insufficient_node_shows_disabled_button_and_missing_text(check: Callable) -> void:
+	var path := _make_path()
+	_cleanup(path)
+	_write_save(path, {"fragments": {"flesh": 0}})
+
+	var instance := _instantiate_meta(path)
+	instance.call("_on_node_pressed", "body_1")
+
+	var buy_button: Button = instance.get_node("Layout/ScrollContainer/ContentVBox/DetailPanel/DetailVBox/DetailBuyButton")
+	check.call(buy_button.disabled, "clicking body_1 with 0 flesh (cost 6) disables the detail panel's buy button")
+
+	var missing_label: RichTextLabel = instance.get_node("Layout/ScrollContainer/ContentVBox/DetailPanel/DetailVBox/DetailMissingLabel")
+	check.call(missing_label.text != "", "the detail panel's missing-fragments label is non-empty for an unaffordable node")
 
 	_free(instance)
 	_cleanup(path)
@@ -162,50 +266,48 @@ func _test_tree_row_statuses(check: Callable) -> void:
 
 ## ★ acceptance criterion: removing meta.gd's SaveStore.save() call after
 ## buy() would turn this red — reloading the save would show no purchase.
-func _test_buy_persists_and_refreshes_row(check: Callable) -> void:
+func _test_buy_persists_and_refreshes_node(check: Callable) -> void:
 	var path := _make_path()
 	_cleanup(path)
-	_write_save(path, {"memory_points": 8})
+	_write_save(path, {"fragments": {"flesh": 6}})
 
 	var instance := _instantiate_meta(path)
-	var nodes_order := ["body_1", "body_2", "body_3", "body_4", "mind_1", "mind_2", "mind_3", "mind_4", "reinc_1", "reinc_2", "reinc_3", "reinc_4"]
-	var body_1_row := _find_tree_row(instance, nodes_order.find("body_1"))
-	var body_1_button: Button = body_1_row.get_child(1)
-
-	instance.call("_on_buy_pressed", "body_1", body_1_button)
+	instance.call("_on_node_pressed", "body_1")
+	instance.call("_on_detail_buy_pressed")
 
 	var reloaded := SaveStore.new(path).load()
-	check.call(int(reloaded.get("memory_points", -1)) == 0, "buying body_1 (cost 8) deducts memory_points to 0 and persists it")
+	check.call(int((reloaded.get("fragments", {}) as Dictionary).get("flesh", -1)) == 0, "buying body_1 (cost {flesh:6}) deducts flesh to 0 and persists it")
 	check.call(bool((reloaded.get("purchased", {}) as Dictionary).get("body_1", false)), "buying body_1 persists purchased['body_1'] = true")
 
-	var refreshed_row := _find_tree_row(instance, nodes_order.find("body_1"))
-	var refreshed_button: Button = refreshed_row.get_child(1)
-	check.call(refreshed_button.disabled, "after buying, the (rebuilt) body_1 row shows a disabled purchased button")
+	var buy_button: Button = instance.get_node("Layout/ScrollContainer/ContentVBox/DetailPanel/DetailVBox/DetailBuyButton")
+	check.call(buy_button.disabled, "after buying, the detail panel's buy button shows a disabled purchased state")
+	check.call(buy_button.text == tr("ui.meta.node_status_purchased"), "after buying, the detail panel's buy button reads 'Purchased'")
+
+	var body_1_icon: TextureRect = _find_node_button(instance, "body_1").get_node("Icon")
+	check.call(body_1_icon.modulate == Meta.NODE_MODULATE_NORMAL, "after buying, body_1's icon shows the full-color (purchased) modulate")
 
 	_free(instance)
 	_cleanup(path)
 
 
 ## Anti-reentrancy: MemoryTree.buy() itself rejects a second call
-## (already_purchased) — calling the same handler/button reference twice in
-## a row (simulating a double-dispatch that beat the rebuild) must not
-## double-deduct.
+## (already_purchased) — calling the handler twice in a row (simulating a
+## double-dispatch) must not double-deduct.
 func _test_buy_twice_in_a_row_does_not_double_charge(check: Callable) -> void:
 	var path := _make_path()
 	_cleanup(path)
-	_write_save(path, {"memory_points": 8})
+	_write_save(path, {"fragments": {"flesh": 6}})
 
 	var instance := _instantiate_meta(path)
-	var button := Button.new()
-
-	instance.call("_on_buy_pressed", "body_1", button)
-	instance.call("_on_buy_pressed", "body_1", button)
+	instance.call("_on_node_pressed", "body_1")
+	instance.call("_on_detail_buy_pressed")
+	instance.call("_on_node_pressed", "body_1")
+	instance.call("_on_detail_buy_pressed")
 
 	var reloaded := SaveStore.new(path).load()
-	check.call(int(reloaded.get("memory_points", -1)) == 0, "calling the buy handler twice for the same node only deducts once (8 -> 0, not negative)")
+	check.call(int((reloaded.get("fragments", {}) as Dictionary).get("flesh", -1)) == 0, "calling the buy handler twice for the same node only deducts once (6 -> 0, not negative)")
 
 	_free(instance)
-	button.free()
 	_cleanup(path)
 
 
@@ -320,44 +422,29 @@ func _test_equip_denied_when_slots_full(check: Callable) -> void:
 ## write happens. If the subsequent SaveStore.save() fails, the UI must not
 ## keep showing that phantom purchase — it must revert to what's actually
 ## on disk and show a failure message.
-##
-## Fault injection reuses meta_save_store_tests.gd's own
-## `_debug_tmp_open_mode = FileAccess.READ` seam (forces a genuine engine
-## I/O error out of FileAccess — the store's write handle is opened
-## READ-only so store_string() genuinely fails inside the engine, not a
-## faked boolean) against the SCENE's own live `_store` instance — real
-## scene, real SaveStore, real assembled write path. Not a hardcoded
-## always-false stand-in: the pre-existing 8-point save on disk is left
-## completely untouched by the failed write (see save_store.gd's own doc
-## comment — a write error never touches the real target path, only the
-## discarded .tmp sibling), so this test's assertions can check the ACTUAL
-## content that survived, not an assumption.
 func _test_buy_save_failure_reverts_state_and_shows_failure(check: Callable) -> void:
 	var path := _make_path()
 	_cleanup(path)
-	_write_save(path, {"memory_points": 8})
+	_write_save(path, {"fragments": {"flesh": 6}})
 
 	var instance := _instantiate_meta(path)
-	var nodes_order := ["body_1", "body_2", "body_3", "body_4", "mind_1", "mind_2", "mind_3", "mind_4", "reinc_1", "reinc_2", "reinc_3", "reinc_4"]
-	var body_1_row := _find_tree_row(instance, nodes_order.find("body_1"))
-	var body_1_button: Button = body_1_row.get_child(1)
+	instance.call("_on_node_pressed", "body_1")
 
 	var typed: Meta = instance
 	_write_raw(path + ".tmp", "PRESEEDED_SO_READ_OPEN_SUCCEEDS")
 	typed._store._debug_tmp_open_mode = FileAccess.READ
 
-	instance.call("_on_buy_pressed", "body_1", body_1_button)
+	instance.call("_on_detail_buy_pressed")
 
 	var reloaded := SaveStore.new(path).load()
-	check.call(int(reloaded.get("memory_points", -1)) == 8, "a failed buy save leaves the on-disk save untouched (still 8, not deducted)")
+	check.call(int((reloaded.get("fragments", {}) as Dictionary).get("flesh", -1)) == 6, "a failed buy save leaves the on-disk save untouched (flesh still 6, not deducted)")
 	check.call(not bool((reloaded.get("purchased", {}) as Dictionary).get("body_1", false)), "a failed buy save leaves body_1 unpurchased on disk")
 
-	var refreshed_row := _find_tree_row(instance, nodes_order.find("body_1"))
-	var refreshed_button: Button = refreshed_row.get_child(1)
-	check.call(refreshed_button.text == tr("ui.meta.save_failed"), "after a failed buy save, the row's button shows the save-failure message instead of a phantom 'purchased'/'buy' state (got: '%s')" % refreshed_button.text)
+	var buy_button: Button = instance.get_node("Layout/ScrollContainer/ContentVBox/DetailPanel/DetailVBox/DetailBuyButton")
+	check.call(buy_button.text == tr("ui.meta.save_failed"), "after a failed buy save, the detail panel's buy button shows the save-failure message instead of a phantom 'purchased'/'buy' state (got: '%s')" % buy_button.text)
 
-	var memory_label: Label = instance.get_node("Layout/StatsRow/MemoryPointsLabel")
-	check.call(memory_label.text.find("8") != -1, "after a failed buy save, the memory points label still shows the pre-purchase amount (8), matching disk")
+	var flesh_label: Label = instance.get_node("Layout/StatsRow/FleshAmountLabel")
+	check.call(flesh_label.text.find("6") != -1, "after a failed buy save, the flesh balance label still shows the pre-purchase amount (6), matching disk")
 
 	_free(instance)
 	_cleanup(path)

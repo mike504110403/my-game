@@ -76,10 +76,11 @@ func _load_background() -> void:
 ## and immediately persists the result via SaveStore.save() — settlement
 ## and the write share one atomic moment, per run_settlement.gd's own
 ## documented contract that IT never touches SaveStore. Returns the tr()'d
-## summary text to show ("殘存記憶 +N" plus any newly granted heirlooms'
-## translated names), or "" if this instance already settled (a re-entrant
-## _ready() call shows nothing rather than re-announcing/re-computing the
-## same result, since only the first call's text is ever produced).
+## summary text to show (this run's per-system fragment haul plus any newly
+## granted heirlooms' translated names — ADR 0009 fragment economy), or ""
+## if this instance already settled (a re-entrant _ready() call shows
+## nothing rather than re-announcing/re-computing the same result, since
+## only the first call's text is ever produced).
 ##
 ## ★ review fix F2: SaveStore.save()'s return value used to be discarded —
 ## a write failure (disk full, permission denied, ...) would still mark
@@ -105,8 +106,22 @@ func _settle_once(state: EventState, ending_id: String) -> String:
 	return _format_settlement_text(result)
 
 
+## Fragment economy (ADR 0009): renders a line per system via the same
+## `ui.meta.fragment.*` labels + `ui.meta.fragment_amount` format scenes/
+## meta.gd's own balance/cost display uses (no new ui.ending.* keys —
+## "最小改動" per the brief, reusing what's already registered). Always
+## emits all three system lines (even a system earning 0) rather than only
+## non-zero ones, so a genuine settlement's return text is never
+## byte-for-byte "" — that emptiness is reserved for _settle_once()'s
+## already-settled skip, and callers (see the reentrancy test) rely on
+## being able to tell the two apart.
 func _format_settlement_text(result: Dictionary) -> String:
-	var lines: Array[String] = [tr("ui.ending.memory_gained") % int(result.get("points_earned", 0))]
+	var fragments_earned: Dictionary = result.get("fragments_earned", {})
+	var labels := {"flesh": "ui.meta.fragment.flesh", "mind": "ui.meta.fragment.mind", "vision": "ui.meta.fragment.vision"}
+	var lines: Array[String] = []
+	for system in ["flesh", "mind", "vision"]:
+		lines.append(tr("ui.meta.fragment_amount") % [tr(String(labels[system])), int(fragments_earned.get(system, 0))])
+
 	var vault := HeirloomVault.new()
 	for heirloom_id in (result.get("new_heirlooms", []) as Array):
 		var item: Dictionary = vault.get_item(String(heirloom_id))

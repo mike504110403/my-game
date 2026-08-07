@@ -42,7 +42,11 @@ extends RefCounted
 ## Schema v1 (SCHEMA_VERSION):
 ##   {
 ##     version: int (must equal SCHEMA_VERSION),
-##     memory_points: int >= 0,
+##     memory_points: int >= 0,      -- LEGACY, OPTIONAL (see fragment-economy
+##                                   -- note below): the pre-ADR-0009 single-
+##                                   -- currency total. No writer touches this
+##                                   -- field anymore; it only still exists so
+##                                   -- an old save can be loaded and migrated.
 ##     purchased: { node_id: String -> bool },
 ##     heirlooms: [String],   -- owned heirloom ids
 ##     equipped: [String],    -- equipped heirloom ids (subset of heirlooms)
@@ -56,24 +60,50 @@ extends RefCounted
 ##     achieved_endings: [String], -- OPTIONAL, set-like (no duplicates);
 ##                                 -- every ending id the player has ever
 ##                                 -- reached across all runs. Same writer.
+##     fragments: {flesh: int>=0, mind: int>=0, vision: int>=0}, -- OPTIONAL
+##                                 -- (fragment-economy wave, ADR 0009): the
+##                                 -- three-system currency MemoryTree.buy()
+##                                 -- now spends. Any of the three keys may be
+##                                 -- absent (absent == 0, same "缺=零"
+##                                 -- convention as visited_events); unknown
+##                                 -- keys are rejected. Written by
+##                                 -- RunSettlement.settle() at run end
+##                                 -- (folded from MemoryPoints.fragments_for_
+##                                 -- run()) and by SaveStore.load()'s own
+##                                 -- memory_points migration below.
 ##   }
 ##
-## visited_events/achieved_endings are OPTIONAL fields, deliberately: they
-## were added after v1 saves already existed in the wild, and requiring
-## their presence would quarantine (and thereby wipe memory_points/
+## visited_events/achieved_endings/fragments are OPTIONAL fields,
+## deliberately: they were added after v1 saves already existed in the
+## wild, and requiring their presence would quarantine (and thereby wipe
 ## purchased/heirlooms/equipped/runs_completed) every pre-existing save the
-## instant this wave shipped. validate() only checks their SHAPE when
-## present (string array, no duplicates) — a save that omits them entirely
-## is legal, and every reader treats "absent" the same as "empty array" (see
-## src/meta/run_settlement.gd / scenes/chronicle.gd, both of which read via
-## save.get(key, []) rather than assuming the key exists). SCHEMA_VERSION is
-## NOT bumped for this addition — it stays backward-compatible within v1.
+## instant each wave shipped. validate() only checks their SHAPE when
+## present — a save that omits them entirely is legal, and every reader
+## treats "absent" the same as "empty"/"zero" (see src/meta/run_settlement.gd
+## / scenes/chronicle.gd / scenes/meta.gd, which all read via
+## save.get(key, <empty>) rather than assuming the key exists). memory_points
+## is likewise now OPTIONAL (downgraded from required, same reasoning) — see
+## the fragment-economy migration note below. SCHEMA_VERSION is NOT bumped
+## for any of this — it stays backward-compatible within v1.
+##
+## ── Fragment-economy migration (ADR 0009) ──────────────────────────────
+## load() converts an old points-economy save into the fragment economy the
+## FIRST time it's loaded after this wave shipped: if the parsed data has
+## memory_points > 0 AND no 'fragments' key at all, its memory_points are
+## exchanged 1:1 into fragments split evenly across the three systems
+## (floor(points/3) each), with the remainder (0..2) added onto 'flesh',
+## and the 'memory_points' key is then dropped from the returned Dictionary
+## entirely. A save that already has a 'fragments' key is never migrated
+## (fragments is authoritative the instant it exists, regardless of
+## whatever memory_points still says) — see _migrate_fragments()'s own doc
+## comment for the exact three-way case split this implements.
 ##
 ## Path is injectable via the constructor (default: the real user save
 ## path) precisely so tests never touch the real player's save file.
 
 const DEFAULT_PATH := "user://sanity_toll_save.json"
 const SCHEMA_VERSION := 1
+const FRAGMENT_SYSTEMS: Array[String] = ["flesh", "mind", "vision"]
 
 var _path: String
 
@@ -118,6 +148,7 @@ func default_data() -> Dictionary:
 		"runs_completed": 0,
 		"visited_events": [],
 		"achieved_endings": [],
+		"fragments": {"flesh": 0, "mind": 0, "vision": 0},
 	}
 
 
@@ -146,12 +177,12 @@ func load() -> Dictionary:
 	if not errors.is_empty():
 		var repaired: Variant = _repair_equipped(data)
 		if repaired != null:
-			return _normalize(repaired as Dictionary)
+			return _migrate_fragments(_normalize(repaired as Dictionary))
 		push_error("SaveStore: %s failed validation, quarantining: %s" % [_path, str(errors)])
 		_quarantine_corrupt()
 		return default_data()
 
-	return _normalize(data)
+	return _migrate_fragments(_normalize(data))
 
 
 ## Validates a candidate save payload against the v1 schema. Returns an
@@ -169,8 +200,15 @@ func validate(data: Variant) -> Array:
 	if not _is_int_value(version_v) or int(version_v) != SCHEMA_VERSION:
 		errors.append("version must be %d (got %s)" % [SCHEMA_VERSION, str(version_v)])
 
-	if not _is_nonneg_int(d.get("memory_points", null)):
-		errors.append("memory_points must be an integer >= 0 (got %s)" % str(d.get("memory_points", null)))
+	# memory_points is LEGACY/OPTIONAL (fragment-economy wave, ADR 0009,
+	# same "absence is legal, shape only checked when present" treatment as
+	# visited_events/achieved_endings below) — no writer sets this field
+	# anymore, but an old save that still has it must not be rejected
+	# purely for having it, and a PRESENT-but-malformed value (e.g.
+	# negative) is still an error.
+	var memory_points_v: Variant = d.get("memory_points", null)
+	if memory_points_v != null and not _is_nonneg_int(memory_points_v):
+		errors.append("memory_points must be an integer >= 0 (got %s)" % str(memory_points_v))
 
 	var purchased_v: Variant = d.get("purchased", null)
 	if not (purchased_v is Dictionary):
@@ -217,6 +255,16 @@ func validate(data: Variant) -> Array:
 		_validate_string_array(errors, achieved_v, "achieved_endings")
 		if achieved_v is Array:
 			_validate_no_duplicates(errors, achieved_v as Array, "achieved_endings")
+
+	# fragments is OPTIONAL, same treatment (fragment-economy wave, ADR
+	# 0009) — absence means every system reads as 0 (see MemoryTree.buy()/
+	# missing_for(), RunSettlement.settle()). When present it must be a
+	# Dictionary containing only the three known systems, each a
+	# non-negative int; a missing system within the dict is legal (also
+	# reads as 0), an unknown key is not.
+	var fragments_v: Variant = d.get("fragments", null)
+	if fragments_v != null:
+		_validate_fragments(errors, fragments_v)
 
 	return errors
 
@@ -287,6 +335,44 @@ func reset() -> void:
 # Internal
 # ---------------------------------------------------------------------------
 
+## Fragment-economy migration (ADR 0009) — see the class header's own
+## section for the summary. Three-way case split, in priority order:
+##   1. `data` already has a 'fragments' key -> returned untouched, no
+##      matter what 'memory_points' still says (fragments is authoritative
+##      the instant it exists; this is the "畸形檔以 fragments 為準" case —
+##      a save that was hand-edited or written by a transitional build to
+##      carry BOTH fields never gets re-migrated on top of real progress).
+##   2. no 'fragments' key, and memory_points > 0 -> migrate: exchange the
+##      points 1:1 into fragments split evenly across all three systems
+##      (floor(points/3) each), remainder (0..2, from points % 3) added
+##      onto 'flesh', then the now-stale 'memory_points' key is DROPPED
+##      from the returned Dictionary (not just zeroed — see the class
+##      header note on why memory_points had to become optional for this
+##      to round-trip through a later save() call cleanly).
+##   3. no 'fragments' key, and memory_points <= 0 (or absent) -> nothing to
+##      migrate (points economy contributed nothing); returned untouched.
+## Called from load() only, on data that has ALREADY passed validate() (or
+## _repair_equipped()'s own re-validation) — so 'fragments'/'memory_points',
+## if present, are already known to be shape-legal.
+func _migrate_fragments(data: Dictionary) -> Dictionary:
+	if data.has("fragments"):
+		return data
+	var points := int(data.get("memory_points", 0))
+	if points <= 0:
+		return data
+
+	var each := points / 3
+	var remainder := points % 3
+	var out := data.duplicate(true)
+	out["fragments"] = {
+		"flesh": each + remainder,
+		"mind": each,
+		"vision": each,
+	}
+	out.erase("memory_points")
+	return out
+
+
 ## Attempts a narrow repair for a payload whose ONLY validate() violations
 ## are 'equipped' cross-field ones (an entry no longer present in
 ## 'heirlooms', or a duplicate entry within 'equipped' itself) — see the
@@ -308,7 +394,10 @@ func _repair_equipped(data: Variant) -> Variant:
 
 	if not _is_int_value(d.get("version", null)) or int(d.get("version", null)) != SCHEMA_VERSION:
 		return null
-	if not _is_nonneg_int(d.get("memory_points", null)):
+	# memory_points is OPTIONAL now (see validate()'s own comment) — only a
+	# PRESENT-but-invalid value disqualifies repair, not its mere absence.
+	var memory_points_v: Variant = d.get("memory_points", null)
+	if memory_points_v != null and not _is_nonneg_int(memory_points_v):
 		return null
 	if not _is_nonneg_int(d.get("runs_completed", null)):
 		return null
@@ -404,6 +493,20 @@ func _validate_no_duplicates(errors: Array, arr: Array, field: String) -> void:
 			seen[key] = true
 
 
+## See validate()'s fragments block for when this runs and what it checks.
+func _validate_fragments(errors: Array, fragments_v: Variant) -> void:
+	if not (fragments_v is Dictionary):
+		errors.append("fragments must be a dictionary (got %s)" % type_string(typeof(fragments_v)))
+		return
+	var fragments: Dictionary = fragments_v
+	for key in fragments.keys():
+		if not (key is String) or not FRAGMENT_SYSTEMS.has(String(key)):
+			errors.append("fragments: unknown system key '%s' (allowed: %s)" % [str(key), str(FRAGMENT_SYSTEMS)])
+			continue
+		if not _is_nonneg_int(fragments[key]):
+			errors.append("fragments['%s'] must be an integer >= 0 (got %s)" % [str(key), str(fragments[key])])
+
+
 ## Promotes clean integer-valued floats (as produced by JSON.parse, which
 ## has no distinct int type) into real GDScript ints for the int-typed
 ## schema fields, so callers get real ints back from load().
@@ -415,6 +518,11 @@ func _normalize(data: Dictionary) -> Dictionary:
 		out["memory_points"] = int(out["memory_points"])
 	if _is_int_value(out.get("runs_completed", null)):
 		out["runs_completed"] = int(out["runs_completed"])
+	var fragments_v: Variant = out.get("fragments", null)
+	if fragments_v is Dictionary:
+		for key in (fragments_v as Dictionary).keys():
+			if _is_int_value((fragments_v as Dictionary)[key]):
+				(fragments_v as Dictionary)[key] = int((fragments_v as Dictionary)[key])
 	return out
 
 
