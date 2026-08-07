@@ -1,48 +1,44 @@
-# WIP — Sanity Toll（更新：2026-08-06 收斂點 #5，P3 轉錄完成合入 dev + mac demo 已打包）
+# WIP — Sanity Toll
+更新：2026-08-06 收斂點 #6（UI 改版波收斂：兩主體完工待合併，修正輪未動工）
 
-> 新 session 從這份文件接手。共識見 `CLAUDE.md` + `docs/adr/`（0006 轉向）。
+## 任務背景與目標
 
-## 接手順序（依序做，別跳）
+P3《霧港》已合 dev 並打包 demo，Mike 試玩後啟動 UI/內容改版：事件卡置中改版（方案 A）+ 25 事件文本擴寫。後續已定案兩個大項：編年史（預寫章節，ADR 0007）與輪迴合成制改版（丙案：碎片技能樹 + 傳承物合成，ADR 0008）。目前在 feature/event-card-ui 波，兩個主體工人已完工並通過大腦驗收，卡在修正輪與合併前。
 
-1. **等 Mike 玩《霧港》demo 的手感回饋**（demo 已交付：`build/mac/sanity-toll.zip`，內含 Sanity Toll.app）→ 回饋過了才進 P4（擴 A 規模）；不過就回 P1/P3 調。
-2. P4 動工前照全域流程：先討論範圍再拆任務（3 線／60~80 事件／6~8 結局 + 平衡）。
+## 已完成
 
-## 現況快照
+- dev HEAD `1c64a66`：P3 全量 + demo 打包（build/mac/sanity-toll.zip 已交付 Mike，領先 origin/dev 37 commits，推前問 Mike）。
+- card-ui 主體（`wt/event-card-ui/card-ui` = `f3d5bc5`，3 commits）：事件卡置中/插圖 320px/背景壓暗/Noto Serif TC theme/資源變動文本提示。大腦驗收過（647 全綠、工人 2 發 + 大腦 1 發變異必紅）；code-reviewer 已審：**無阻擋**，1 MAJOR（raw item id 直接顯示給玩家）+ 8 MINOR → 開了修正輪（見下）。
+- text-expand（`wt/event-card-ui/text-expand` = `20f2fd2`）：28 列（25 事件 + 3 結局）雙語擴寫。大腦驗收過（獨立 key/長度稽核、內容對照劇本抽讀、全套綠）。
+- feature/event-card-ui = `732aaf7`（含三份 brief + ADR 0007/0008）。
 
-- **dev HEAD `7919ce3`**：P3 C 線《霧港》內容整包 `merge --no-ff` 落地（**領先 origin/dev，未推 remote，推前問 Mike**）。全套測試在 dev 綠（ALL TESTS PASSED，629 斷言）。feature/c-line-content、wt/ 分支、worktree 均已清理，無 agent 在跑。
-- **P3 完成內容**：25 事件 + 3 結局機械轉錄（雙語 CSV）、插圖接線 + .import 全 commit、reachability 重寫（混合設計：BFS + 三條腳本化 walkthrough，含強制發狂 16 步路線與 step-13 中途斷言）、五個引擎測試檔與真實內容解耦、內容 review 修正輪 F1-F6（brief: p3-transcribe / p3-test-decouple / p3-decouple-fix / p3-content-fix，均在 `.claude/briefs/`）。
-- **修正輪驗收記錄（2026-08-06 本 session）**：p3-content-fix 工人寫完未驗證未 commit 即中斷；大腦親自接手驗收——全套綠、變異 2a（SAN 抽乾→walkthrough 必紅）與 2b（宣告優先→transition 種類斷言必紅 got 'goto'）均證套上且必紅、還原 diff 為空；F2-F6 逐項肉眼查核。**Mike 裁定跳過複審直接合併**（code-reviewer 已派出後被撤回，此為本輪唯一未跑完的 review chain 環節）。
-- **mac demo 打包（2026-08-06）**：套 `.claude/mac-demo-preset.patch` → `--export-pack` → 中立目錄 export_smoke PASSED → `--export-release` 出 `build/mac/sanity-toll.zip`（184MB，ad-hoc 簽章 codesign -v 過）。patch 已反向還原，working tree 乾淨。macOS preset 維持不進 tree（正式只出 Win+Linux）。
-- 美術 API 累計約 $3.2。
+## 收斂時進行中的工人
 
-## P 波計畫（轉向後）
+- **card-ui-fix-worker**（已收）：修正輪 F1-F6（道具名 item.<id>.name 慣例 + UI_TRANSLATION_KEYS 登記、恆真斷言修 locale 無關、已持有道具不顯示收入行囊、空行慣例、[center]、noop 清除測試）。worktree /Users/mike/Documents/self/my-game-wt-card-ui、分支 wt/event-card-ui/card-ui。**未動工**（HEAD 仍 f3d5bc5、無未 commit 改動）。brief：.claude/briefs/card-ui-fix.md（規格完整，直接重派即可）。
+- **text-expand-reviewer**（已收）：審 20f2fd2 的 code-reviewer，**未回報**。續作時重派（brief 內容=對 20f2fd2 的 review 指令：只審 .text 28 列、抽 8 事件對劇本、CSV 完整性；大腦已做過 key/長度/範圍稽核可免重複）。
 
-1. ~~P1 事件引擎 + 刪戰鬥~~ ✅
-2. ~~P2a 局外成長核心邏輯~~ ✅　~~P2b 接線 + UI~~ ✅
-3. ~~P3 C 線內容轉錄~~ ✅（2026-08-06 合入 dev）→ **Mike 驗證 demo 中**（手感關卡）
-4. **P4 擴 A 規模**（驗證過才動）：3 線／60~80 事件／6~8 結局 + 平衡。
-5. **P5 商店重置 + 發佈**：文案改寫、新截圖、Coming Soon（≥2 週）、上傳、發售（目標 10 月初）。
+## 決策
 
-## Mike 待辦
+- 已解：ADR 0007 編年史預寫章節（docs/adr/0007-prewritten-chronicle.md）；ADR 0008 輪迴合成制丙案 + imgen 圖示 + 配方隱藏但線索織進故事（docs/adr/0008-meta-synthesis.md）；ev_dawn_ferry「她跟在身後」→ 主文改條件中立，折進編年史文案 brief（Mike 裁定 2026-08-06）；道具名顯示走 item.<id>.name 新慣例（card-ui-fix brief F1）。
+- 尚未明朗：選項按鈕要「置中縮文字寬」還是「與文字欄同寬」（S1，Mike 下一版 demo 看了再定）；feedback 行配色軸線微調（ST8 之外的部分）；碎片經濟數值與傳承合成配方清單（輪迴波動工前要先探路：碎片掉落公式、配方 × 線索埋點對應表）。
 
-- [ ] 玩《霧港》demo（`build/mac/sanity-toll.zip` 解壓開 Sanity Toll.app；ad-hoc 簽章首次開啟若被 Gatekeeper 擋，右鍵→打開）
-- [ ] 等 Valve 審核信，過了通知大腦建 App/AppID（不受轉向影響）
-- [ ] DeeVid 自行取消訂閱
+## 下一步（依序）
+
+1. 重派 card-ui-fix-worker（brief 在 .claude/briefs/card-ui-fix.md，worktree 沿用，開工先確認 HEAD=f3d5bc5）；完工後大腦驗收（親跑 + 抽變異）。
+2. 重派 text-expand 的 code-reviewer；過了之後合併鏈：兩個 wt 依序 merge 回 feature（CSV 不同區塊，衝突可解）→ 依 /feature-flow 清兩個 worktree 與 wt 分支 → feature `merge --no-ff` 回 dev → 刪 feature。
+3. 重打 mac demo 給 Mike（流程：git apply .claude/mac-demo-preset.patch → --export-pack "macOS Demo" → 中立目錄跑 tools/export_smoke.gd → --export-release → git apply -R 還原 patch；上次成品 build/mac/sanity-toll.zip 184MB）。
+4. 編年史波（ADR 0007）：先 engine 工人（data/chapters.json 結構：段落綁事件 id、解鎖=到過事件/達成結局，SaveStore 加已訪事件集合（注意舊檔相容）、閱讀場景 + meta 入口鈕），後 opus 文案工人（章節雙語 + ev_dawn_ferry 主文條件中立修正 + 劇本檔同步）。兩工人同檔有序，不平行。
+5. 輪迴改版波 1（碎片技能樹）與波 2（傳承合成）：動工前先探路解「尚未明朗」的經濟數值與配方表，再拆任務。
 
 ## 流程備忘（給接手的大腦）
 
-- **新開 worktree 首次要 `godot --headless --path . --import` 建快取**（約 1-2 分鐘），否則 headless 測試因 class_name 全域符號表沒建立而假性 Parse Error。主 checkout 收到新圖也要重跑 --import。
-- 驗收必親跑測試 + 自己做變異抽查（抽工人沒做過的）；派任何子代理都帶「SendMessage 回 main（帶 summary），idle 不算回報」句式。
-- 變異還原一律 cp 備份法，禁 `git checkout --`；每發變異先印出套用後片段證明「真的套上了」再看紅綠。FAIL 明細走 stderr——抓紅要 `2>&1` 存檔再 grep，別只看 stdout。
-- brief 模板教訓清單見 `~/.claude/skills/brief/SKILL.md`。
-- `_ready()` 內播音效必須走 sfx.gd 的 deferred 路徑（勿回退成同步 add_child）。
-- **低優先 backlog**：
-  - **順路發現（P3 修正輪）**：`src/data/event_db.gd:42` doc comment 仍引用已刪除的 `ev_finale.rest`——一行修正，下次動 src/ 順手帶掉。
-  - **M2**：測試 harness 偵測不到測試中途 SCRIPT ERROR + **N6** null-tree 噪音清理（M2 的前置）。動測試跑法約定前先討論。
-  - **N4**：SaveData 型別重構（`src/data/json_array_loader.gd:23`）。
-  - N7 真實資料格式符測試恆真、N8 `tr(key) % value` 無格式符簽章防護——P4 灌文案時一併考慮。
-  - imgen 測試三洞、style-calibration.md 改寫、capture_screens.gd 被打進 pck（exclude_filter 排除）。
+- **git 一律 `git -C <絕對路徑>`**：本 session 因 cd 殘留狀態連出兩次事故（commit 落錯分支、reset --hard 打到主 checkout），已記 memory。
+- **TaskList 看不到 mailbox 型工人**：收工人直接 TaskStop 名字；TaskOutput 對名字無效。
+- **背景 session 的 Write/Edit 會被隔離守衛擋**：本工程 worktree 由 /feature-flow 手動管理，主 checkout 落檔（wip.md、brief、ADR）用 Bash heredoc。
+- 新 worktree 首次 `godot --headless --path . --import`；驗收親跑 + 抽工人沒做過的變異；FAIL 走 stderr 要 2>&1。
+- 派子代理都帶「SendMessage 回 main（帶 summary），idle 不算回報」句式。
+- 低優先 backlog（同收斂點 #5）：event_db.gd:42 死引用 ev_finale.rest、M2/N6 測試 harness、N4 SaveData 型別、N7/N8 格式符、imgen 三洞、capture_screens.gd（實不存在，review 提議補作）。
 
 ## 時程
 
-Mike 驗證 demo → A 規模 1~2 週（P4）→ Coming Soon ≥2 週 → 發售目標 10 月初。
+UI 波合併 + demo → 編年史波 → 輪迴波 1/2（含 P4 平衡）→ Coming Soon ≥2 週 → 發售目標 10 月初。

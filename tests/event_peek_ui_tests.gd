@@ -107,7 +107,7 @@ func _test_no_peek_buttons_when_zero_charges(check: Callable) -> void:
 	var state := _new_state({"entry_event": "ev_fx_start"})
 	var instance := _instantiate_event(state)
 
-	var choices_container: VBoxContainer = instance.get_node("Layout/ChoicesContainer")
+	var choices_container: VBoxContainer = instance.get_node("Card/Layout/ChoicesContainer")
 	var counts := _row_child_counts(choices_container)
 	check.call(counts.size() > 0, "peek UI setup: at least one choice row was built")
 	for count in counts:
@@ -123,7 +123,7 @@ func _test_peek_buttons_appear_for_enabled_choices_only(check: Callable) -> void
 	var state := _new_state({"entry_event": "ev_fx_alley", "foresight_charges": 3})
 	var instance := _instantiate_event(state)
 
-	var choices_container: VBoxContainer = instance.get_node("Layout/ChoicesContainer")
+	var choices_container: VBoxContainer = instance.get_node("Card/Layout/ChoicesContainer")
 	var event: Dictionary = state.current_event()
 	var choices: Array = event.get("choices", [])
 	var rows := choices_container.get_children()
@@ -146,7 +146,7 @@ func _test_peek_button_label_shows_remaining_charges(check: Callable) -> void:
 	var state := _new_state({"entry_event": "ev_fx_start", "foresight_charges": 4})
 	var instance := _instantiate_event(state)
 
-	var choices_container: VBoxContainer = instance.get_node("Layout/ChoicesContainer")
+	var choices_container: VBoxContainer = instance.get_node("Card/Layout/ChoicesContainer")
 	var row: HBoxContainer = choices_container.get_child(0)
 	var peek_button: Button = row.get_child(1)
 	check.call(peek_button.text.find("4") != -1, "the peek button's label reflects the current charge count (4) regardless of active locale (got '%s')" % peek_button.text)
@@ -158,8 +158,8 @@ func _test_pressing_peek_shows_summary_and_updates_all_rows(check: Callable) -> 
 	var state := _new_state({"entry_event": "ev_fx_start", "foresight_charges": 2})
 	var instance := _instantiate_event(state)
 
-	var choices_container: VBoxContainer = instance.get_node("Layout/ChoicesContainer")
-	var summary_label: Label = instance.get_node("Layout/PeekSummaryLabel")
+	var choices_container: VBoxContainer = instance.get_node("Card/Layout/ChoicesContainer")
+	var summary_label: Label = instance.get_node("Card/Layout/PeekSummaryLabel")
 	check.call(summary_label.text == "", "peek summary label starts empty before any peek")
 
 	instance.call("_on_peek_pressed", 0)
@@ -183,7 +183,7 @@ func _test_peek_buttons_disappear_once_charges_exhausted(check: Callable) -> voi
 	instance.call("_on_peek_pressed", 0)
 	check.call(state.foresight_charges() == 0, "peek UI setup: charges exhausted (1 -> 0)")
 
-	var choices_container: VBoxContainer = instance.get_node("Layout/ChoicesContainer")
+	var choices_container: VBoxContainer = instance.get_node("Card/Layout/ChoicesContainer")
 	for row in choices_container.get_children():
 		check.call((row as HBoxContainer).get_child_count() == 1, "once charges are exhausted, no row shows a peek button anymore")
 
