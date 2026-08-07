@@ -1,0 +1,85 @@
+[
+	{
+		"id": "ch_01",
+		"title_key": "chronicle.ch_01.title",
+		"art": "ev_dock",
+		"unlock": {"type": "events_any", "ids": ["ev_dock"]},
+		"paragraphs": [
+			{"event_id": "ev_dock", "text_key": "chronicle.ch_01.p1"},
+			{"event_id": "ev_streets", "text_key": "chronicle.ch_01.p2"},
+			{"event_id": "ev_inn", "text_key": "chronicle.ch_01.p3"},
+			{"event_id": "ev_room7", "text_key": "chronicle.ch_01.p4"}
+		]
+	},
+	{
+		"id": "ch_02",
+		"title_key": "chronicle.ch_02.title",
+		"art": "ev_church",
+		"unlock": {"type": "events_any", "ids": ["ev_church", "ev_graveyard", "ev_crypt", "ev_followed"]},
+		"paragraphs": [
+			{"event_id": "ev_church", "text_key": "chronicle.ch_02.p1"},
+			{"event_id": "ev_crypt", "text_key": "chronicle.ch_02.p2"},
+			{"event_id": "ev_graveyard", "text_key": "chronicle.ch_02.p3"},
+			{"event_id": "ev_followed", "text_key": "chronicle.ch_02.p4"}
+		]
+	},
+	{
+		"id": "ch_03",
+		"title_key": "chronicle.ch_03.title",
+		"art": "ev_tidal_stairs",
+		"unlock": {"type": "events_any", "ids": ["ev_tidal_stairs", "ev_wreck", "ev_watcher", "ev_witch"]},
+		"paragraphs": [
+			{"event_id": "ev_tidal_stairs", "text_key": "chronicle.ch_03.p1"},
+			{"event_id": "ev_wreck", "text_key": "chronicle.ch_03.p2"},
+			{"event_id": "ev_watcher", "text_key": "chronicle.ch_03.p3"},
+			{"event_id": "ev_witch", "text_key": "chronicle.ch_03.p4"}
+		]
+	},
+	{
+		"id": "ch_04",
+		"title_key": "chronicle.ch_04.title",
+		"art": "ev_rite",
+		"unlock": {"type": "events_any", "ids": ["ev_procession", "ev_mob", "ev_shore_night", "ev_sea_cave", "ev_rite"]},
+		"paragraphs": [
+			{"event_id": "ev_procession", "text_key": "chronicle.ch_04.p1"},
+			{"event_id": "ev_mob", "text_key": "chronicle.ch_04.p2"},
+			{"event_id": "ev_shore_night", "text_key": "chronicle.ch_04.p3"},
+			{"event_id": "ev_sea_cave", "text_key": "chronicle.ch_04.p4"},
+			{"event_id": "ev_rite", "text_key": "chronicle.ch_04.p5"}
+		]
+	},
+	{
+		"id": "ch_05",
+		"title_key": "chronicle.ch_05.title",
+		"art": "ev_dawn_ferry",
+		"unlock": {"type": "ending", "id": "ending_calm"},
+		"paragraphs": [
+			{"event_id": "ev_dawn_ferry", "text_key": "chronicle.ch_05.p1"},
+			{"event_id": "ev_dock", "text_key": "chronicle.ch_05.p2"},
+			{"event_id": "ev_dawn_ferry", "text_key": "chronicle.ch_05.p3"}
+		]
+	},
+	{
+		"id": "ch_06",
+		"title_key": "chronicle.ch_06.title",
+		"art": "ev_graveyard",
+		"unlock": {"type": "ending", "id": "ending_death"},
+		"paragraphs": [
+			{"event_id": "ev_dock", "text_key": "chronicle.ch_06.p1"},
+			{"event_id": "ev_tidal_stairs", "text_key": "chronicle.ch_06.p2"},
+			{"event_id": "ev_graveyard", "text_key": "chronicle.ch_06.p3"}
+		]
+	},
+	{
+		"id": "ch_07",
+		"title_key": "chronicle.ch_07.title",
+		"art": "ev_mad_notices",
+		"unlock": {"type": "ending", "id": "ending_madness"},
+		"paragraphs": [
+			{"event_id": "ev_madness_onset", "text_key": "chronicle.ch_07.p1"},
+			{"event_id": "ev_mad_streets", "text_key": "chronicle.ch_07.p2"},
+			{"event_id": "ev_mad_priest", "text_key": "chronicle.ch_07.p3"},
+			{"event_id": "ev_mad_notices", "text_key": "chronicle.ch_07.p4"}
+		]
+	}
+]

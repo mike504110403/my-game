@@ -109,6 +109,12 @@ var _outcome := ""
 var _encounter_count := 0
 var _insight_always := false
 var _foresight_charges := 0
+## Set-like (no duplicates), file order of first visit — every event id this
+## run has actually stood on (the entry event, plus every id
+## _current_event_id is ever reassigned to via goto/forced-madness). Feeds
+## RunSettlement.settle()'s meta-progression write (chronicle-engine wave,
+## ADR 0007's "events_any" chapter-unlock condition) — see visited_events().
+var _visited_events: Array[String] = []
 
 
 # ---------------------------------------------------------------------------
@@ -160,11 +166,13 @@ func setup_run(rng: RandomNumberGenerator, config: Dictionary = {}) -> Array[Str
 	_outcome = ""
 	_insight_always = bool(config.get(CONFIG_INSIGHT_ALWAYS, false))
 	_foresight_charges = int(config.get(CONFIG_FORESIGHT_CHARGES, 0))
+	_visited_events = []
 
 	if config.has(CONFIG_ENTRY_EVENT):
 		_current_event_id = String(config.get(CONFIG_ENTRY_EVENT))
 	else:
 		_current_event_id = String((all_events[0] as Dictionary).get("id", ""))
+	_mark_visited(_current_event_id)
 
 	return []
 
@@ -357,9 +365,25 @@ func foresight_charges() -> int:
 	return _foresight_charges
 
 
+## Copy of every event id this run has actually stood on, file order of
+## first visit. See the field's own doc comment.
+func visited_events() -> Array[String]:
+	return _visited_events.duplicate()
+
+
 # ---------------------------------------------------------------------------
 # Internal: gating
 # ---------------------------------------------------------------------------
+
+## Records `id` into _visited_events exactly once (set-like — see that
+## field's own doc comment). Called for the entry event (setup_run()) and
+## every subsequent _current_event_id reassignment in _resolve_transition()
+## (goto, forced-madness); never for a forced-death or a declared "ending"
+## transition, since neither of those changes _current_event_id.
+func _mark_visited(id: String) -> void:
+	if not _visited_events.has(id):
+		_visited_events.append(id)
+
 
 func _get_event_copy(id: String) -> Dictionary:
 	var db := _event_db()
@@ -479,12 +503,14 @@ func _resolve_transition(effects: Dictionary, applied: Dictionary) -> void:
 	if _san <= 0 and not _flags.has(IN_MADNESS_FLAG):
 		_flags[IN_MADNESS_FLAG] = true
 		_current_event_id = MADNESS_ONSET_EVENT_ID
+		_mark_visited(_current_event_id)
 		applied["transition"] = TRANSITION_FORCED_MADNESS
 		applied["target"] = MADNESS_ONSET_EVENT_ID
 		return
 
 	if effects.has("goto"):
 		_current_event_id = String(effects["goto"])
+		_mark_visited(_current_event_id)
 		applied["transition"] = TRANSITION_GOTO
 		applied["target"] = _current_event_id
 	elif effects.has("ending"):

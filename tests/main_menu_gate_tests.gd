@@ -1,5 +1,5 @@
 extends RefCounted
-## Black-box tests for main_menu.gd's P2b three-way start gate (debt #3):
+## Black-box tests for main_menu.gd's P2b four-way start gate (debt #3):
 ## EventDB.validate_data() + MemoryTree.validate_data() +
 ## HeirloomVault.validate_data(). Run from tests/run_tests.gd.
 ##
@@ -23,7 +23,7 @@ var _path_counter := 0
 func run(check: Callable) -> void:
 	_test_gate_blocks_start_on_broken_skill_tree_data(check)
 	_test_gate_blocks_start_on_broken_heirlooms_data(check)
-	_test_gate_allows_start_when_all_three_are_clean(check)
+	_test_gate_allows_start_when_all_four_are_clean(check)
 	_test_gate_survives_skill_tree_translations_only_errors(check)
 
 
@@ -70,7 +70,7 @@ func _test_gate_blocks_start_on_broken_skill_tree_data(check: Callable) -> void:
 
 	MainMenu._test_skill_tree_path = path
 	_press_start()
-	check.call(EventState.active == null, "three-way gate: Start is blocked when MemoryTree's data fails validate_data() (missing name_key), even though EventDB/HeirloomVault are healthy")
+	check.call(EventState.active == null, "four-way gate: Start is blocked when MemoryTree's data fails validate_data() (missing name_key), even though EventDB/HeirloomVault are healthy")
 
 	MainMenu._test_skill_tree_path = ""
 	EventState.active = null
@@ -86,7 +86,7 @@ func _test_gate_blocks_start_on_broken_heirlooms_data(check: Callable) -> void:
 
 	MainMenu._test_heirlooms_path = path
 	_press_start()
-	check.call(EventState.active == null, "three-way gate: Start is blocked when HeirloomVault's data fails validate_data() (missing name_key), even though EventDB/MemoryTree are healthy")
+	check.call(EventState.active == null, "four-way gate: Start is blocked when HeirloomVault's data fails validate_data() (missing name_key), even though EventDB/MemoryTree are healthy")
 
 	MainMenu._test_heirlooms_path = ""
 	EventState.active = null
@@ -94,12 +94,12 @@ func _test_gate_blocks_start_on_broken_heirlooms_data(check: Callable) -> void:
 
 
 ## Sanity: with no injected fixtures (every module reading its real, legal
-## on-disk data), the three-way gate still lets Start through — this is
+## on-disk data), the four-way gate still lets Start through — this is
 ## what every other scene test in this branch already relies on implicitly,
 ## made explicit here as the gate's own positive case.
-func _test_gate_allows_start_when_all_three_are_clean(check: Callable) -> void:
+func _test_gate_allows_start_when_all_four_are_clean(check: Callable) -> void:
 	_press_start()
-	check.call(EventState.active != null, "three-way gate: Start succeeds when EventDB/MemoryTree/HeirloomVault's real data all pass validate_data()")
+	check.call(EventState.active != null, "four-way gate: Start succeeds when EventDB/MemoryTree/HeirloomVault/ChapterDB's real data all pass validate_data()")
 	EventState.active = null
 
 
@@ -139,7 +139,7 @@ func _test_gate_survives_skill_tree_translations_only_errors(check: Callable) ->
 
 	MainMenu._test_skill_tree_path = path
 	_press_start()
-	check.call(EventState.active != null, "three-way gate: Start survives skill_tree translations-only errors (the gate must call MemoryTree.validate_data(), not validate())")
+	check.call(EventState.active != null, "four-way gate: Start survives skill_tree translations-only errors (the gate must call MemoryTree.validate_data(), not validate())")
 
 	MainMenu._test_skill_tree_path = ""
 	EventState.active = null

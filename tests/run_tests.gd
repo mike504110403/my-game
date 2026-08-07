@@ -116,6 +116,18 @@ func _initialize() -> void:
 	var sfx_wiring_tests = load("res://tests/sfx_wiring_tests.gd").new()
 	sfx_wiring_tests.run(Callable(self, "_check"))
 
+	var chapter_db_tests = load("res://tests/chapter_db_tests.gd").new()
+	chapter_db_tests.run(Callable(self, "_check"))
+
+	var chronicle_settlement_tests = load("res://tests/chronicle_settlement_tests.gd").new()
+	chronicle_settlement_tests.run(Callable(self, "_check"))
+
+	var chronicle_scene_tests = load("res://tests/chronicle_scene_tests.gd").new()
+	chronicle_scene_tests.run(Callable(self, "_check"))
+
+	var chronicle_gate_tests = load("res://tests/chronicle_gate_tests.gd").new()
+	chronicle_gate_tests.run(Callable(self, "_check"))
+
 	if _failures.is_empty():
 		print("ALL TESTS PASSED")
 		quit(0)
