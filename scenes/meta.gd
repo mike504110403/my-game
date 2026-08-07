@@ -30,6 +30,7 @@ static var _test_save_path := ""
 @onready var _tree_list: VBoxContainer = $Layout/ScrollContainer/ContentVBox/TreeList
 @onready var _vault_title_label: Label = $Layout/ScrollContainer/ContentVBox/VaultTitleLabel
 @onready var _vault_list: VBoxContainer = $Layout/ScrollContainer/ContentVBox/VaultList
+@onready var _chronicle_button: Button = $Layout/ChronicleButton
 @onready var _back_button: Button = $Layout/BackButton
 
 var _store: SaveStore
@@ -52,6 +53,10 @@ func _ready() -> void:
 	_title_label.text = tr("ui.meta.title")
 	_tree_title_label.text = tr("ui.meta.tree_title")
 	_vault_title_label.text = tr("ui.meta.vault_title")
+	# Chronicle-engine wave (ADR 0007): entry into the "手記" reading screen.
+	# Its own string keys live under ui.chronicle.* (not ui.meta.*) per the
+	# brief — see scenes/chronicle.gd.
+	_chronicle_button.text = tr("ui.chronicle.entry_button")
 	_back_button.text = tr("ui.meta.back")
 
 	_store = SaveStore.new() if _test_save_path == "" else SaveStore.new(_test_save_path)
@@ -226,6 +231,11 @@ func _on_unequip_pressed(id: String, button: Button) -> void:
 		_refresh()
 		return
 	_refresh()
+
+
+func _on_chronicle_pressed() -> void:
+	SFX.play("click")
+	get_tree().change_scene_to_file("res://scenes/chronicle.tscn")
 
 
 func _on_back_pressed() -> void:
