@@ -45,7 +45,7 @@ ui.meta.equip_denied_already_equipped,Already equipped,已裝備
 ui.meta.save_failed,Save failed. Try again.,存檔失敗，請重試。
 item.brass_key.name,Brass Key,黃銅鑰匙
 item.diary.name,Diary,日記
-item.ferry_ticket.name,Ferry Ticket,船票
+item.ferry_ticket.name,Return Ticket,回程船票
 item.salt_charm.name,Salt Charm,鹽符
 item.whiskey.name,Whiskey,威士忌
 skill_tree.body_1.name,Iron Resolve I,鐵之意志·一
