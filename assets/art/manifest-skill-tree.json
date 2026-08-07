@@ -21,7 +21,7 @@
     },
     {
       "id": "body_4",
-      "prompt": "A square icon for a skill tree node showing the strongest armor state. A heavily armored warrior torso with the densest plate coverage, ornate helm visible above shoulders, layered armor details, and geometric inscriptions filling the composition. Bold black ink outlines with blood-red accents on central breastplate. No text, no letters, no numerals, no captions, no labels, no words.",
+      "prompt": "A square icon for a skill tree node showing the strongest armor state. A heavily armored warrior torso with the densest plate coverage, ornate helm visible above shoulders, layered armor details, and geometric inscriptions filling the composition. Aged light tan parchment background, warm beige paper texture, matching a woodcut print on old paper. Black ink linework with a single blood-red accent on central breastplate. No text, no letters, no numerals, no captions, no labels.",
       "out": "skill_tree/body_4.png"
     },
     {
@@ -41,7 +41,7 @@
     },
     {
       "id": "mind_4",
-      "prompt": "A square icon for a skill tree node showing the most complex flame consciousness. A multi-layered star-burst flame with intricate concentric mandala rings, radiating flame petals, and swirling sacred geometry patterns. Bold black ink with dense layering and blood-red highlights in the brightest flame core. The most ornate evolution of the flame motif. No text, no letters, no numerals, no captions, no labels, no words.",
+      "prompt": "A square icon for a skill tree node showing the most complex flame consciousness. A multi-layered star-burst flame with intricate concentric mandala rings, radiating flame petals, and swirling sacred geometry patterns. Aged light tan parchment background, warm beige paper texture, matching a woodcut print on old paper. Black ink linework with a single blood-red accent in the brightest flame core. No text, no letters, no numerals, no captions, no labels.",
       "out": "skill_tree/mind_4.png"
     },
     {
